@@ -260,3 +260,85 @@ export function wledStill(rgb: Uint8Array, count: number, brightness: number, na
   for (let i = 0; i < count; i++) leds.push(hex(rgb[i * 3]) + hex(rgb[i * 3 + 1]) + hex(rgb[i * 3 + 2]));
   return JSON.stringify({ on: true, bri: Math.max(1, Math.round(brightness * 255)), seg: [{ id: 0, start: 0, stop: count, fx: 0, i: leds }], n: `Atmos · ${name}`.slice(0, 32) });
 }
+
+// ---------------------------------------------------------------- 888LIGHT lamp + ATMS scene package
+
+/**
+ * The 888LIGHT lamp: a 16-LED ring (r ≈ 19 mm) around a 7-LED Jewel (r ≈ 8 mm) on one data line,
+ * in a 50 × 50 mm frame. Angles are 0° at 12 o'clock, clockwise from the front, as measured on the lamp.
+ * The grid is 1 mm per cell so the sky is sampled at each LED's real position.
+ */
+export const LAMP_888 = { count: 23, size: 50, maxBytes: 65536, host: '888light.local' };
+
+export function lamp888Layout(): LedLayout {
+  const c = LAMP_888.size / 2;
+  const at = (deg: number, r: number) => {
+    const t = (deg * Math.PI) / 180;
+    return { x: c + r * Math.sin(t), y: c - r * Math.cos(t) };
+  };
+  const pts = [
+    ...Array.from({ length: 16 }, (_, i) => at(292.5 - i * 22.5, 19)),
+    { x: c, y: c },
+    ...Array.from({ length: 6 }, (_, k) => at(15 + k * 60, 8)),
+  ];
+  const n = LAMP_888.size;
+  const leds = pts.map((p, i) => ({ i, x: p.x, y: p.y, col: Math.min(n - 1, Math.floor(p.x)), row: Math.min(n - 1, Math.floor(p.y)) }));
+  return { cols: n, rows: n, leds, runs: 2 };
+}
+
+/** How many frames of `count` LEDs fit in a package of `maxBytes`. */
+export const sceneFrameCap = (count: number, maxBytes: number) => Math.max(1, Math.floor((maxBytes - 16) / Math.max(1, count * 3)));
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+/** CRC-32 (zlib / IEEE). */
+export function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * ATMS v1 scene package (little-endian): "ATMS", version 1, flags (bit0 loop, bit1 gamma-corrected),
+ * u16 LED count, u16 frame count, u8 fps, u8 brightness, u32 crc32 of the payload, then RGB frames
+ * frame-major in LED-index order. Frames are the `drive` buffers: gamma and brightness already applied.
+ */
+export function sceneBinary(frames: Uint8Array[], count: number, fps: number, brightness: number): Uint8Array {
+  const payload = new Uint8Array(frames.length * count * 3);
+  frames.forEach((f, i) => payload.set(f.subarray(0, count * 3), i * count * 3));
+  const out = new Uint8Array(16 + payload.length);
+  const v = new DataView(out.buffer);
+  out.set([0x41, 0x54, 0x4d, 0x53, 1, (frames.length > 1 ? 1 : 0) | 2]);
+  v.setUint16(6, count, true);
+  v.setUint16(8, frames.length, true);
+  out[10] = Math.max(1, Math.min(60, Math.round(fps)));
+  out[11] = Math.max(0, Math.min(255, Math.round(brightness * 255)));
+  v.setUint32(12, crc32(payload), true);
+  out.set(payload, 16);
+  return out;
+}
+
+export function base64url(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Clean what someone typed for the lamp's address down to a host (name or IP, optional port), or null. */
+export function lampHost(input: string): string | null {
+  const h = input.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(h) ? h : null;
+}
+
+/** A top-level link to the lamp's receiver page; the scene rides in the fragment so it never hits the URL limit. */
+export function lampUrl(host: string, scene: Uint8Array, name: string): string {
+  return `http://${host}/atmos#s=${base64url(scene)}&n=${encodeURIComponent(name)}`;
+}

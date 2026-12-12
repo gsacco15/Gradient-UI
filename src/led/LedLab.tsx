@@ -1,9 +1,9 @@
 // LED Lab: preview a gradient as a wall-mounted LED light piece, size the build, and send it to real LEDs.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { COLLECTIONS } from '../data/collections';
 import { cloneGradient } from '../lib/gradient';
 import { download } from '../lib/exportCode';
-import { adalight, buildLayout, DEFAULT_LED, FRAMES, fastLedSketch, inToMm, layoutJson, LED_TYPES, ledStats, mmToIn, sampleLeds, gridFor, wledStill, type Mount, type LedLayout, type LedSettings, type LedShape } from '../lib/led';
+import { adalight, buildLayout, lamp888Layout, LAMP_888, lampHost, lampUrl, sceneBinary, sceneFrameCap, DEFAULT_LED, FRAMES, fastLedSketch, inToMm, layoutJson, LED_TYPES, ledStats, mmToIn, sampleLeds, gridFor, wledStill, type Mount, type LedLayout, type LedSettings, type LedShape } from '../lib/led';
 import { GradientRenderer, renderPixels } from '../render/renderer';
 import { gradientFromHash } from '../lib/share';
 import { blueprintHtml, blueprintSvg, templateHtml, templatePages, type BuildInfo, type Paper } from '../lib/blueprint';
@@ -40,6 +40,7 @@ interface Look {
 const PIECE: LedSettings = { frameW: 18 * 25.4, frameH: 24 * 25.4, shape: 'oval', pitch: 1000 / 144, margin: 15, wiring: 'serpentine', start: 'top', mount: 'forward' };
 const PIECE_LOOK: Look = { view: 'split', diffusion: 0.85, brightness: 1, gamma: 2.2, room: 'dark', wires: false, playing: false, spill: true, bezel: 'black', bezelWidth: 'none' };
 const SETTINGS_KEY = 'atmos.led';
+const LAMP_KEY = 'atmos.888light';
 const load = (): { s: LedSettings; look: Look; source: string } => {
   const fallback = { s: { ...DEFAULT_LED, ...PIECE }, look: { ...PIECE_LOOK, playing: true }, source: 'studio' };
   try {
@@ -172,6 +173,30 @@ export default function LedLab() {
   const glow = useMemo(() => [...src.points].sort((a, b) => a.pos - b.pos)[Math.floor(src.points.length / 2)]?.color ?? '#e0679a', [src]);
   const engine = useLedEngine(g, layout, s, look, serial.send);
   const [stillNote, setStillNote] = useState<string | null>(null);
+  const [lampAddr, setLampAddr] = useState(() => {
+    try {
+      return localStorage.getItem(LAMP_KEY) || LAMP_888.host;
+    } catch {
+      return LAMP_888.host;
+    }
+  });
+  const [lampNote, setLampNote] = useState<string | null>(null);
+  // Runs straight from the click so the browser treats the new tab as the person's own navigation.
+  const sendToLamp = () => {
+    const host = lampHost(lampAddr);
+    if (!host) return setLampNote('That address doesn’t look right. Use 888light.local or the lamp’s IP, like 192.168.1.40.');
+    const scene = engine.lampScene();
+    if (!scene) return;
+    try {
+      localStorage.setItem(LAMP_KEY, host);
+    } catch {
+      /* private mode */
+    }
+    const url = lampUrl(host, scene.bytes, src.name);
+    if (!window.open(url, '_blank')) location.href = url;
+    const kb = (scene.bytes.length / 1024).toFixed(1);
+    setLampNote(scene.secs ? `Sent a ${scene.secs.toFixed(1)} s loop (${kb} KB). The lamp's page confirms it.` : `Sent this moment as a still (${kb} KB). The lamp's page confirms it.`);
+  };
   const [paper, setPaper] = useState<Paper>(() => (/^en-US|^en-CA|^es-MX/.test(navigator.language) ? 'letter' : 'a4'));
   const build = (): BuildInfo => ({
     name: src.name,
@@ -379,6 +404,25 @@ export default function LedLab() {
             </p>
           </Group>
 
+          <Group title="Send to 888LIGHT">
+            <div className="led-lamp-row">
+              <LampPreview svg={engine.lamp} />
+              <div className="led-lamp-side">
+                <label className="led-lamp-addr">
+                  <span>Lamp address</span>
+                  <input value={lampAddr} onChange={(e) => setLampAddr(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" inputMode="url" />
+                </label>
+                <button className="l-pill dark" onClick={sendToLamp}>
+                  Send to 888LIGHT
+                </button>
+              </div>
+            </div>
+            {lampNote && <p className="led-hint strong">{lampNote}</p>}
+            <p className="led-hint">
+              Sends this sky's whole loop to the lamp, which saves it and keeps playing it offline. Your phone or computer needs to be on the same Wi-Fi as the lamp. If <strong>888light.local</strong> doesn't open, type the lamp's IP instead (it's in the lamp's serial log or your router's device list). Outer colours land on the ring, inner colours on the centre Jewel.
+            </p>
+          </Group>
+
           <Group title="Send to LEDs">
             <div className="led-actions">
               {serial.supported ? (
@@ -485,11 +529,12 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
   const state = useRef({ g, layout, s, look, send });
   state.current = { g, layout, s, look, send };
   const [exporting, setExporting] = useState(false);
+  const lamp = useRef<SVGSVGElement | null>(null);
   const tools = useRef<{ r: GradientRenderer; read: CanvasRenderingContext2D; grid: HTMLCanvasElement } | null>(null);
   const phase = useRef(0);
 
-  const sampleAt = (p: number, raw = false) => {
-    const { g, layout, look } = state.current;
+  const sampleAt = (p: number, raw = false, layout = state.current.layout) => {
+    const { g, look } = state.current;
     const t = tools.current!;
     t.r.setSize(layout.cols, layout.rows);
     t.r.render(g, { phase: p, pxScale: 1, seed: 0 });
@@ -514,7 +559,7 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
     } catch {
       return;
     }
-    let raf = 0, last = 0;
+    let raf = 0, last = 0, lampAt = 0;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const { g, look } = state.current;
@@ -524,6 +569,11 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
       const frame = sampleAt(phase.current);
       state.current.send(frame.drive);
       draw(canvas.current, tools.current!.grid, state.current, frame.screen);
+      // The 888LIGHT preview, a few times a second (it's 23 dots; the main view already shows the motion).
+      if (lamp.current && t - lampAt > 120) {
+        lampAt = t;
+        paintLamp(lamp.current, sampleAt(phase.current, false, LAMP_LAYOUT).screen);
+      }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
@@ -547,7 +597,50 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
     setExporting(false);
   };
 
-  return { canvas, exporting, exportSketch, stillJson };
+  /** The whole loop rendered for the 888LIGHT lamp as an ATMS package, capped to what the lamp accepts. */
+  const lampScene = () => {
+    if (!tools.current) return null;
+    const { g, look } = state.current;
+    const fps = 20;
+    const want = g.motion.mode === 'none' ? 1 : Math.round(g.motion.duration * fps);
+    const frames = Math.min(want, sceneFrameCap(LAMP_888.count, LAMP_888.maxBytes));
+    const out: Uint8Array[] = [];
+    for (let f = 0; f < frames; f++) out.push(sampleAt(frames === 1 ? phase.current : f / frames, false, LAMP_LAYOUT).drive);
+    const realFps = frames === 1 ? 1 : Math.max(1, Math.round(frames / g.motion.duration));
+    return { bytes: sceneBinary(out, LAMP_888.count, realFps, look.brightness), secs: frames === 1 ? 0 : frames / realFps };
+  };
+
+  return { canvas, lamp, exporting, exportSketch, stillJson, lampScene };
+}
+
+const LAMP_LAYOUT = lamp888Layout();
+
+/** The lamp face: the ring and Jewel as dots behind a frosted lens. */
+function LampPreview({ svg }: { svg: RefObject<SVGSVGElement | null> }) {
+  return (
+    <svg ref={svg} className="led-lamp" viewBox="0 0 50 50" aria-label="888LIGHT preview">
+      <defs>
+        <filter id="lamp-soft" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="2.4" />
+        </filter>
+      </defs>
+      <circle cx="25" cy="25" r="24.5" fill="#0e0d0c" />
+      <g filter="url(#lamp-soft)">
+        {LAMP_LAYOUT.leds.map((l) => <circle key={l.i} cx={l.x} cy={l.y} r={l.i >= 16 ? 3.6 : 4.4} fill="#222" />)}
+      </g>
+      <g>
+        {LAMP_LAYOUT.leds.map((l) => <circle key={l.i} cx={l.x} cy={l.y} r="1.1" fill="#222" opacity="0.9" />)}
+      </g>
+      <circle cx="25" cy="25" r="24.5" fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="0.6" />
+    </svg>
+  );
+}
+
+function paintLamp(svg: SVGSVGElement, rgb: Uint8Array) {
+  const groups = svg.querySelectorAll('g');
+  groups.forEach((grp) =>
+    grp.querySelectorAll('circle').forEach((c, i) => c.setAttribute('fill', `rgb(${rgb[i * 3]},${rgb[i * 3 + 1]},${rgb[i * 3 + 2]})`)),
+  );
 }
 
 /** Draw the wall, the frame, and the lit piece (bare LEDs, diffused, or both side by side). */

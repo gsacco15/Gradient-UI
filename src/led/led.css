@@ -82,3 +82,12 @@
 .led-reset { position: absolute; top: 12px; right: 0; font: inherit; font-size: 12px; color: var(--l-sub); background: none; border: 0; padding: 4px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .led-reset:hover { color: var(--l-ink); }
 .led-bp { background: #163f8c !important; }
+
+/* Send to 888LIGHT */
+.led-lamp-row { display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center; }
+.led-lamp { width: 104px; height: 104px; display: block; }
+.led-lamp-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.led-lamp-side .l-pill { width: 100%; }
+.led-lamp-addr { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--l-sub); }
+.led-lamp-addr input { width: 100%; font: inherit; font-family: var(--mono); font-size: 13.5px; color: var(--l-ink); background: var(--l-bg); border: 1px solid var(--l-line); border-radius: 12px; padding: 9px 11px; }
+@media (max-width: 900px) { .led-lamp-addr input { font-size: 16px; } }

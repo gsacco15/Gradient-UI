@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adalight, buildLayout, DEFAULT_LED, fastLedSketch, ledStats, sampleLeds, toLed } from './led';
+import { adalight, buildLayout, crc32, DEFAULT_LED, fastLedSketch, lamp888Layout, lampHost, lampUrl, ledStats, sampleLeds, sceneBinary, sceneFrameCap, toLed } from './led';
 
 describe('LED layout', () => {
   it('fills a 12 in square at 30 LEDs/m', () => {
@@ -100,5 +100,49 @@ describe('WLED still', () => {
     expect(cmd.seg[0].fx).toBe(0);
     expect(cmd.bri).toBe(128);
     expect(cmd.on).toBe(true);
+  });
+});
+
+describe('888LIGHT + ATMS', () => {
+  it('lays out the ring and Jewel in the measured order', () => {
+    const l = lamp888Layout();
+    expect(l.leds.length).toBe(23);
+    // LED 0 at ~10 o'clock (upper left), LED 4 at ~7 o'clock: counter-clockwise.
+    expect(l.leds[0].x).toBeLessThan(25);
+    expect(l.leds[0].y).toBeLessThan(25);
+    expect(l.leds[4].y).toBeGreaterThan(25);
+    expect(l.leds[16]).toMatchObject({ x: 25, y: 25 });
+    // LED 17 at ~12:30, just right of top.
+    expect(l.leds[17].x).toBeGreaterThan(25);
+    expect(l.leds[17].y).toBeLessThan(18);
+    for (const p of l.leds) expect(Math.hypot(p.x - 25, p.y - 25)).toBeLessThan(19.5);
+  });
+
+  it('crc32 matches zlib', () => {
+    expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
+  });
+
+  it('packs the header little-endian with the payload crc', () => {
+    const f = [new Uint8Array([1, 2, 3, 4, 5, 6]), new Uint8Array([7, 8, 9, 10, 11, 12])];
+    const b = sceneBinary(f, 2, 20, 1);
+    expect(b.length).toBe(16 + 12);
+    expect(String.fromCharCode(...b.subarray(0, 4))).toBe('ATMS');
+    expect([b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11]]).toEqual([1, 3, 2, 0, 2, 0, 20, 255]);
+    expect(new DataView(b.buffer).getUint32(12, true)).toBe(crc32(b.subarray(16)));
+    expect(sceneBinary([f[0]], 2, 1, 0.5)[5]).toBe(2);
+  });
+
+  it('caps the 888LIGHT package at 64 KB', () => {
+    const n = sceneFrameCap(23, 65536);
+    expect(16 + n * 69).toBeLessThanOrEqual(65536);
+    expect(16 + (n + 1) * 69).toBeGreaterThan(65536);
+  });
+
+  it('builds the lamp link', () => {
+    const u = lampUrl('888light.local', new Uint8Array([0xfb, 0xff]), 'Lençóis & co');
+    expect(u).toBe('http://888light.local/atmos#s=-_8&n=Len%C3%A7%C3%B3is%20%26%20co');
+    expect(lampHost(' http://192.168.1.40/ ')).toBe('192.168.1.40');
+    expect(lampHost('888LIGHT.local')).toBe('888light.local');
+    expect(lampHost('bad host')).toBeNull();
   });
 });
