@@ -75,7 +75,7 @@ Later, the cloud relay (bridge doc, option C) can deliver the same ATMS package;
 ## Live sync (Lab → lamp, as you edit)
 
 The LED Lab has a **888LIGHT** button at the top of the stage. Tapping it syncs the Lab to the lamp:
-- The stage becomes a live front view of the 888LIGHT's head (white ring, frosted lens), lit by the same 23 colours the lamp gets. Only the head is shown, so it stands for every version of the lamp.
+- The stage becomes a live front view of the 888LIGHT's head (the frosted lens with a faint hairline bezel), lit by the same 23 colours the lamp gets. Only the head is shown, so it stands for every version of the lamp.
 - The panel swaps the frame-builder controls for the lamp card (address, **Go live**, **Send once**).
 - The button's own lens shows the sky.
 
@@ -100,7 +100,7 @@ Messages (all `postMessage`, structured-clone objects):
 - **Scenes that arrive while a save is in flight** are coalesced: only the newest is saved next.
 
 **Drop-in page for the firmware: [`docs/888light/atmos.html`](888light/atmos.html).**
-- It's self-contained, with no external requests, in the STUDIO 888 look (carbon, chalk, spaced caps, the head's white ring).
+- It's self-contained, with no external requests, in the STUDIO 888 look (carbon, chalk, spaced caps, the head's hairline bezel).
 - It handles both `#s=` and live messages, shows a lens preview of the scene and links back to `/`.
 - Serve it at `GET /atmos` with `Content-Type: text/html`, e.g. as a `PROGMEM` raw string literal.
 - Older firmware pages still work for **Send once**. **Go live** needs this page, because it's what

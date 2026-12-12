@@ -86,7 +86,7 @@ export interface LampLook {
   spill?: boolean;
 }
 
-/** The 888LIGHT's head from the front, lit with the sky: white cup ring around the frosted lens. */
+/** The 888LIGHT's head from the front, lit with the sky: the frosted lens with a faint hairline bezel. */
 export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8Array) {
   if (!c) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -113,7 +113,7 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   // The head, as large as fits between the stage's top label and its control bar (several rows on a phone).
   const top = 64 * dpr,
     bottom = H - (W < 640 * dpr ? 170 : 76) * dpr;
-  const R = Math.max(8, Math.min(W * 0.3, (bottom - top) / 2 / 1.16)); // lens radius on screen
+  const R = Math.max(8, Math.min(W * 0.32, (bottom - top) / 2 / 1.06)); // lens radius on screen
   const cx = W / 2,
     cy = top + (bottom - top) / 2;
   const [ar, ag, ab] = avg(rgb);
@@ -127,20 +127,6 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
   }
-
-  // The white cup rim around the lens, with a soft shadow so it holds its edge on a light wall.
-  ctx.save();
-  ctx.shadowColor = dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.18)';
-  ctx.shadowBlur = R * 0.12;
-  ctx.shadowOffsetY = R * 0.03;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R * 1.1, 0, Math.PI * 2);
-  const cup = ctx.createLinearGradient(cx, cy - R * 1.1, cx, cy + R * 1.1);
-  cup.addColorStop(0, '#ffffff');
-  cup.addColorStop(1, dark ? '#e4e3df' : '#ecebe7');
-  ctx.fillStyle = cup;
-  ctx.fill();
-  ctx.restore();
 
   // The lens.
   ctx.save();
@@ -195,6 +181,12 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   ctx.fillStyle = sheen;
   ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
   ctx.restore();
+  // The bezel: a hairline, barely there, so the light is the object.
+  ctx.beginPath();
+  ctx.arc(cx, cy, R + Math.max(1, R * 0.006), 0, Math.PI * 2);
+  ctx.lineWidth = Math.max(1, R * 0.012);
+  ctx.strokeStyle = dark ? 'rgba(244,243,240,0.12)' : 'rgba(20,20,22,0.12)';
+  ctx.stroke();
   if (look.view === 'split') {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = Math.max(1, R * 0.008);
@@ -207,7 +199,7 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   }
 }
 
-/** The lamp's head from the front: white ring, frosted lens. Its lens shows the live sky. */
+/** The lamp's head from the front: the frosted lens with a faint hairline bezel. It shows the live sky. */
 export function LampIcon({ lens }: { lens: React.RefObject<SVGSVGElement | null> }) {
   return (
     <svg ref={lens} className="lamp-icon" viewBox="0 0 40 40" aria-hidden>
@@ -218,8 +210,8 @@ export function LampIcon({ lens }: { lens: React.RefObject<SVGSVGElement | null>
           <stop offset="1" stopColor="#8f0a12" />
         </radialGradient>
       </defs>
-      <circle cx="20" cy="20" r="19" fill="#ffffff" />
-      <circle cx="20" cy="20" r="15.6" fill="url(#lamp-icon-lens)" />
+      <circle cx="20" cy="20" r="18.6" fill="url(#lamp-icon-lens)" />
+      <circle cx="20" cy="20" r="19.2" fill="none" stroke="rgba(244,243,240,0.22)" strokeWidth="0.8" />
     </svg>
   );
 }
