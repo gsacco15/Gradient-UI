@@ -276,7 +276,8 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
     state: 'off',
     note: null,
   });
-  const link = useRef<{ win: Window | null; origin: string } | null>(null);
+  // The lamp page this tab opened: `live` stays linked for every change; otherwise it saves one sky and closes itself.
+  const link = useRef<{ win: Window | null; origin: string; live: boolean } | null>(null);
   // The lamp's page is up and listening; changes made before that are sent once it says so.
   const ready = useRef(false);
   const dirty = useRef(false);
@@ -291,7 +292,11 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
   };
   const describe = (s: { bytes: Uint8Array; secs: number }) => (s.secs ? `${s.secs.toFixed(1)} s loop` : 'still');
 
-  /** Open the lamp's page with this scene. `live` keeps the tab linked so later changes follow. */
+  /**
+   * Send this scene to the lamp. A browser can't reach the lamp from an HTTPS page in the background, so the lamp's
+   * own page carries it: with Go live that page stays open; with Send once it pops up, saves, and closes itself.
+   * If a live page is already open, Send once just goes through it and nothing new opens.
+   */
   const open = (live: boolean) => {
     const host = lampHost(addr);
     if (!host) {
@@ -301,30 +306,28 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
       });
       return;
     }
+    const l = link.current;
+    if (!live && l?.live && ready.current && l.win && !l.win.closed && l.origin === `http://${host}`) {
+      push();
+      return;
+    }
     const s = scene();
     if (!s) return;
     remember(host);
-    const url = lampUrl(host, s.bytes, name);
-    const win = window.open(url, 'atmos-888light', live ? 'popup,width=420,height=640' : undefined);
+    const url = lampUrl(host, s.bytes, name) + (live ? '' : '&c=1');
+    const win = window.open(url, 'atmos-888light', 'popup,width=420,height=640');
     if (!win) {
       location.href = url;
       return;
     }
-    if (live) {
-      link.current = { win, origin: `http://${host}` };
-      ready.current = false;
-      dirty.current = false;
-      setStatus({
-        state: 'opening',
-        note: `Opening the lamp at ${host}… keep that tab open while you work.`,
-      });
-    } else {
-      link.current = null;
-      setStatus({
-        state: 'off',
-        note: `Sent a ${describe(s)} (${(s.bytes.length / 1024).toFixed(1)} KB). The lamp's page confirms it.`,
-      });
-    }
+    link.current = { win, origin: `http://${host}`, live };
+    ready.current = false;
+    dirty.current = false;
+    setStatus(
+      live
+        ? { state: 'opening', note: `Opening the lamp at ${host}… keep that window open while you work.` }
+        : { state: 'off', note: `Sending a ${describe(s)} to the lamp…` },
+    );
   };
 
   const stop = () => {
@@ -343,7 +346,7 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
       link.current = null;
       setStatus({
         state: 'closed',
-        note: 'The lamp tab was closed. Go live again to reconnect.',
+        note: 'The lamp window was closed. Go live again to reconnect.',
       });
       return;
     }
@@ -367,6 +370,17 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
         secs?: number;
         err?: string;
       };
+      if (!l.live) {
+        // Send once: the page saves the sky from its link, reports back, and closes itself.
+        if (d?.type === 'atmos-ack') {
+          link.current = null;
+          setStatus({
+            state: 'off',
+            note: d.ok ? `Saved to the lamp · ${d.secs ? `a ${Number(d.secs).toFixed(1)} s loop` : 'a still'}.` : `The lamp said: ${d.err ?? 'something went wrong'}`,
+          });
+        }
+        return;
+      }
       if (d?.type === 'atmos-ready') {
         // The page is up: send what's on screen now, in case it changed while the lamp's page was loading.
         ready.current = true;
@@ -389,13 +403,14 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
     };
     window.addEventListener('message', onMsg);
     const watch = setInterval(() => {
-      if (link.current?.win?.closed) {
-        link.current = null;
-        setStatus({
-          state: 'closed',
-          note: 'The lamp tab was closed. Go live again to reconnect.',
-        });
-      }
+      const l = link.current;
+      if (!l?.win?.closed) return;
+      link.current = null;
+      setStatus(
+        l.live
+          ? { state: 'closed', note: 'The lamp window was closed. Go live again to reconnect.' }
+          : { state: 'off', note: 'The lamp window closed before confirming. If the lamp didn’t change, check the address and that you’re on its Wi-Fi.' },
+      );
     }, 1500);
     return () => {
       window.removeEventListener('message', onMsg);
@@ -410,7 +425,7 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
     open,
     stop,
     push,
-    linked: () => !!link.current,
+    linked: () => !!link.current?.live,
   };
 }
 

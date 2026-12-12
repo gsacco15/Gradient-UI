@@ -116,6 +116,8 @@
       const q = new URLSearchParams(location.hash.slice(1));
       const first = q.get('s');
       const name = q.get('n') || '';
+      // Send once (c=1): save, say so, and close this window to go back to Atmos.
+      const once = q.get('c') === '1';
       // Who opened us (the Lab), so the first result can be reported too.
       const opener = window.opener;
       const tell = (msg) => {
@@ -130,7 +132,17 @@
       };
       if (first) {
         history.replaceState(null, '', '/atmos'); // a reload doesn't resend
-        save({ s: first, name, reply: tell });
+        save({
+          s: first,
+          name,
+          reply: (msg) => {
+            tell(msg);
+            if (once && msg.ok) {
+              statusEl.querySelector('span').textContent = 'Saved. Back to Atmos…';
+              setTimeout(() => window.close(), 1200);
+            }
+          },
+        });
       }
 
       // 2. Live scenes from the Lab tab that opened this page.
@@ -143,7 +155,7 @@
       });
 
       // Tell the Lab we're up, so it can push what's on screen now and switch to live.
-      if (opener) tell({ type: 'atmos-ready', v: 1 });
+      if (opener && !once) tell({ type: 'atmos-ready', v: 1 });
     </script>
   </body>
 </html>

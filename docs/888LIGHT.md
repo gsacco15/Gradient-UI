@@ -123,3 +123,13 @@ Verified end to end against a stand-in lamp server that validates ATMS like the 
 - 10 s loop: 13,816 B, 200 frames at 20 fps.
 - A brightness change was re-sent live.
 - Closing the tab was detected.
+
+### Send once without a lingering tab
+
+- **No live window open:** Send once opens `…/atmos#s=…&n=…&c=1`. With `c=1` the page saves the scene,
+  posts `atmos-ack` to the Lab, shows "Saved. Back to Atmos…" and calls `window.close()` after ~1 s.
+  It doesn't send `atmos-ready` in this mode.
+- **A live window already open:** Send once goes through that window with `postMessage`, so nothing new
+  opens.
+- **Why a page at all:** a website served over HTTPS can't contact a device on the local network in the
+  background. The lamp's own page is the only route until the cloud relay (bridge doc, option C) exists.

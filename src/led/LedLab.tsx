@@ -290,7 +290,7 @@ export default function LedLab() {
               </div>
               {lamp.status.note && <p className={`led-hint strong ${lamp.status.state === 'live' ? 'lamp-live' : ''}`}>{lamp.status.note}</p>}
               <p className="led-hint">
-                <strong>Go live</strong> opens the lamp's page once; keep it open and every change here plays on the lamp a moment later. <strong>Send once</strong> just saves this sky to the lamp. Your phone or computer needs to be on the same Wi-Fi as the lamp; if <strong>888light.local</strong> won't open, use its IP. Outer colours land on the ring, inner colours on the Jewel.
+                <strong>Go live</strong> opens the lamp's page in a small window; keep it open and every change here plays on the lamp a moment later. <strong>Send once</strong> saves this sky: the lamp's page flashes up, saves it and closes itself (a website can only reach the lamp through the lamp's own page). Your phone or computer needs to be on the same Wi-Fi as the lamp; if <strong>888light.local</strong> won't open, use its IP. Outer colours land on the ring, inner colours on the Jewel.
               </p>
             </section>
           )}
