@@ -142,22 +142,15 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.drawImage(lensField(rgb), cx - R, cy - R, 2 * R, 2 * R);
   };
   const bare = () => {
-    // Each LED as a defined point, to the lamp's real sizes: the 5 mm package (faint, so off LEDs still show), a
-    // 2.5 mm sharp core and a 6 mm halo that fades fast. Halos never overlap (ring 7.5 mm, Jewel 8 mm apart), and
+    // Each LED as a defined point, to the lamp's real sizes: a 2.5 mm sharp core and a 6 mm halo that fades fast. Halos never overlap (ring 7.5 mm, Jewel 8 mm apart), and
     // nothing is added on top of anything else, so neighbours keep a dark gap.
     ctx.fillStyle = '#1c1c1f';
     ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-    const pkg = 5 * k,
-      core = Math.max(1, 1.25 * k),
+    const core = Math.max(1, 1.25 * k),
       halo = 3 * k;
     LEDS_MM.forEach((l, i) => {
       const x = cx + l.x * k,
         y = cy + l.y * k;
-      ctx.fillStyle = 'rgba(255,255,255,0.035)';
-      ctx.fillRect(x - pkg / 2, y - pkg / 2, pkg, pkg);
-      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-      ctx.lineWidth = Math.max(0.5, 0.15 * k);
-      ctx.strokeRect(x - pkg / 2, y - pkg / 2, pkg, pkg);
       const [r, g, b] = [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
       if (r + g + b < 6) return; // off
       const h = ctx.createRadialGradient(x, y, core, x, y, halo);
