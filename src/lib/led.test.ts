@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adalight, buildLayout, crc32, DEFAULT_LED, fastLedSketch, lamp888Layout, lampCurrentScale, lampHost, lampTarget, lampUrl, ledStats, sampleLeds, sceneBinary, sceneFrameCap, toLed } from './led';
+import { adoptLamp, isPrivateIPv4, lampIdOf, parseLampInvite, adalight, buildLayout, crc32, DEFAULT_LED, fastLedSketch, lamp888Layout, lampCurrentScale, lampHost, lampTarget, lampUrl, ledStats, sampleLeds, sceneBinary, sceneFrameCap, toLed } from './led';
 
 describe('LED layout', () => {
   it('fills a 12 in square at 30 LEDs/m', () => {
@@ -159,5 +159,44 @@ describe('888LIGHT current limit', () => {
     expect(lampTarget(l)).toBe('888light-ab12.local');
     expect(lampTarget({ ...l, preferIp: true })).toBe('192.168.1.40');
     expect(lampTarget({ ...l, ip: '', preferIp: true })).toBe('888light-ab12.local');
+  });
+});
+
+describe('888LIGHT lamps by chip ID', () => {
+  it('reads the ID from the 5.3 address only', () => {
+    expect(lampIdOf('888light-7c3a.local')).toBe('7C3A');
+    expect(lampIdOf('888LIGHT-7C3A.local')).toBe('7C3A');
+    expect(lampIdOf('888light.local')).toBeNull();
+    expect(lampIdOf('192.168.1.107')).toBeNull();
+  });
+
+  it('accepts only home-network IPs', () => {
+    for (const ip of ['10.0.0.5', '172.16.0.1', '172.31.255.254', '192.168.1.107']) expect(isPrivateIPv4(ip)).toBe(true);
+    for (const ip of ['8.8.8.8', '172.32.0.1', '192.169.1.1', '192.168.1.256', '192.168.1', 'evil.com']) expect(isPrivateIPv4(ip)).toBe(false);
+  });
+
+  it('parses the lamp app link and ignores bad ones', () => {
+    expect(parseLampInvite('?lamp=888light-7c3a.local&ip=192.168.1.107&name=888LIGHT%207C3A')).toEqual({ lampId: '7C3A', host: '888light-7c3a.local', ip: '192.168.1.107', name: '888LIGHT 7C3A' });
+    expect(parseLampInvite('?lamp=888light-7c3a.local')).toMatchObject({ name: '888LIGHT 7C3A', ip: undefined });
+    expect(parseLampInvite('?lamp=evil.com&ip=192.168.1.2')).toBeNull();
+    expect(parseLampInvite('?lamp=888light-7c3a.local&ip=8.8.8.8')).toBeNull();
+    expect(parseLampInvite('?lamp=888light-7c3a.local.evil.com')).toBeNull();
+    expect(parseLampInvite('')).toBeNull();
+  });
+
+  it('updates the same lamp by ID or address, and adds new ones', () => {
+    const lamps = [{ id: 'a', name: 'Office', host: '888light-7c3a.local', ip: '192.168.1.5', preferIp: true }];
+    const moved = adoptLamp(lamps, { lampId: '7C3A', host: '888light-7c3a.local', ip: '192.168.1.107', name: 'x' }, () => 'n');
+    expect(moved).toMatchObject({ id: 'a', added: false });
+    expect(moved.lamps[0]).toMatchObject({ name: 'Office', lampId: '7C3A', ip: '192.168.1.107', preferIp: false });
+    const legacy = adoptLamp([{ id: 'b', name: 'Lamp', host: '888light.local' }], { lampId: '7C3A', host: '888light-7c3a.local', name: '888LIGHT 7C3A' }, () => 'n');
+    expect(legacy).toMatchObject({ id: 'n', added: true });
+    expect(legacy.lamps).toHaveLength(2);
+    // A different known lamp at that address is not this one.
+    const other = adoptLamp([{ id: 'o', lampId: '7C3A', name: 'Office', host: '192.168.1.9' }], { lampId: '9F01', host: '192.168.1.9', name: '888LIGHT 9F01' }, () => 'n');
+    expect(other).toMatchObject({ id: 'n', added: true });
+    expect(adoptLamp([{ id: 'p', name: 'Typed', host: '192.168.1.9' }], { lampId: '9F01', host: '192.168.1.9', name: 'x' }, () => 'n', false)).toMatchObject({ id: 'n', added: true });
+    const nullHost = adoptLamp(lamps, { lampId: '7C3A', host: null, ip: null, name: 'x' }, () => 'n');
+    expect(nullHost.lamps[0]).toMatchObject({ host: '888light-7c3a.local', ip: '192.168.1.5' });
   });
 });

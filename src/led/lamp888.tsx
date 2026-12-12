@@ -1,6 +1,6 @@
 // 888LIGHT (STUDIO 888, object 001): the lamp's front view, its icon, and the live link to the lamp.
 import { useEffect, useRef, useState } from 'react';
-import { base64url, lamp888Layout, LAMP_888, lampHost, lampTarget, lampUrl, type LampEntry } from '../lib/led';
+import { adoptLamp, base64url, isPrivateIPv4, lamp888Layout, LAMP_888, LAMP_HOST_RE, lampHost, lampIdOf, lampTarget, lampUrl, type LampEntry, type LampInvite } from '../lib/led';
 
 export const LAMP_LAYOUT = lamp888Layout();
 
@@ -264,6 +264,7 @@ export interface LampStatus {
   note: string | null;
   error?: boolean;
   tryIp?: boolean; // the name didn't answer and an IP is saved: offer it
+  other?: { lampId: string; host: string | null; ip: string | null; known: boolean }; // a different lamp answered
 }
 
 interface LampBook {
@@ -296,12 +297,31 @@ function loadBook(): LampBook {
  * Go live keeps that page open and posts each new scene to it; Send once opens it with `once=1`, and the page saves,
  * reports back and closes itself. Every send expects an answer, and says plainly when none comes.
  */
-export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | null, name: string) {
-  const [book, setBook] = useState<LampBook>(loadBook);
+export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | null, name: string, invite: LampInvite | null = null) {
+  // Opened from the lamp's app ("Open Atmos lab"): add that lamp, or update it if it's already here, and select it.
+  const [first] = useState(() => {
+    const b = loadBook();
+    if (!invite) return { book: b, note: null };
+    // A first visit straight from the lamp's app starts the list with that lamp, not a placeholder.
+    const fresh = (() => {
+      try {
+        return !localStorage.getItem(BOOK_KEY);
+      } catch {
+        return true;
+      }
+    })();
+    const r = adoptLamp(fresh ? [] : b.lamps, invite, newId);
+    const entry = r.lamps.find((l) => l.id === r.id)!;
+    return { book: { lamps: r.lamps, selected: r.id }, note: r.added ? `Added ${entry.name}.` : `${entry.name} is ready: its address is up to date.` };
+  });
+  const [book, setBook] = useState<LampBook>(first.book);
   const lamp = book.lamps.find((l) => l.id === book.selected) ?? book.lamps[0];
-  const [status, setStatus] = useState<LampStatus>({ state: 'off', note: null });
+  const [status, setStatus] = useState<LampStatus>({ state: 'off', note: first.note });
   // The lamp page this tab opened: `live` stays linked for every change; otherwise it saves one sky and closes itself.
-  const link = useRef<{ win: Window | null; origin: string; live: boolean; lampId: string; viaIp: boolean } | null>(null);
+  // `hold` stops live scenes while a different lamp than the selected one is on the other end.
+  const link = useRef<{ win: Window | null; origin: string; live: boolean; lampId: string; viaIp: boolean; hold?: boolean; savedTo?: string } | null>(null);
+  const bookRef = useRef(book);
+  bookRef.current = book;
   // The lamp's page is up and listening; changes made before that are sent once it says so.
   const ready = useRef(false);
   const dirty = useRef(false);
@@ -340,7 +360,10 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
   const noAnswer = () => {
     const l = link.current;
     if (!l) return;
+    const lamp = lampLatest.current;
     const where = l.viaIp ? lamp.ip : lamp.host;
+    // Firmware 5.3 lamps stopped answering at the shared name.
+    const legacy = !l.viaIp && lamp.host === LAMP_888.host ? ' Lamps on firmware 5.3+ use their own name, e.g. 888light-7c3a.local. Open Atmos lab from the lamp’s app to add it automatically.' : '';
     if (l.live && ready.current) {
       // The page loaded before, so it's there but not answering: on iPhone, Safari pauses background tabs.
       setStatus({ state: 'live', error: true, note: 'The lamp window isn’t answering. On iPhone, Safari pauses background tabs: switch to the lamp tab once, then come back.' });
@@ -351,7 +374,7 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
       state: 'off',
       error: true,
       tryIp: !l.viaIp && !!lamp.ip,
-      note: `No answer from ${where}. Check the lamp is on and on the same Wi-Fi${!l.viaIp && !lamp.ip ? ', or add its IP address' : ''}.`,
+      note: `No answer from ${where}. Check the lamp is on and on the same Wi-Fi${!l.viaIp && !lamp.ip ? ', or add its IP address' : ''}.${legacy}`,
     });
   };
   const expect = (ms: number) => {
@@ -367,7 +390,7 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
     const target = viaIp ? lamp.ip : lampTarget(lamp);
     const host = lampHost(target ?? '');
     if (!host) {
-      setStatus({ state: 'off', error: true, note: 'That address doesn’t look right. Use the lamp’s name, like 888light-ab12.local, or its IP, like 192.168.1.40.' });
+      setStatus({ state: 'off', error: true, note: 'That address doesn’t look right. Use the lamp’s name, like 888light-7c3a.local, or its IP, like 192.168.1.40.' });
       return;
     }
     const l = link.current;
@@ -404,7 +427,7 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
       setStatus({ state: 'closed', note: 'The lamp window was closed. Go live again to reconnect.' });
       return;
     }
-    if (!ready.current) return void (dirty.current = true);
+    if (!ready.current || l.hold) return void (dirty.current = true);
     const s = scene();
     if (!s) return;
     l.win.postMessage({ type: 'atmos-scene', v: PROTOCOL_V, s: base64url(s.bytes), n: name }, l.origin);
@@ -421,7 +444,7 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
     const onMsg = (e: MessageEvent) => {
       const l = link.current;
       if (!l || e.origin !== l.origin || e.source !== l.win) return;
-      const d = e.data as { type?: string; v?: number; fw?: string; leds?: number; ok?: boolean; secs?: number; err?: string };
+      const d = e.data as { type?: string; v?: number; fw?: string; leds?: number; id?: unknown; host?: unknown; ip?: unknown; ok?: boolean; secs?: number; err?: string };
       if (!d || typeof d !== 'object') return;
       const saved = (ack: typeof d) => `${ack.secs ? `a ${Number(ack.secs).toFixed(1)} s loop` : 'a still'}`;
       // The IP answered where the name didn't: try it first from now on.
@@ -437,6 +460,34 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
           });
           return;
         }
+        // Which lamp is this? Firmware 5.3+ says; older ones don't, and fields can be null when the lamp can't tell.
+        const id = typeof d.id === 'string' && /^[0-9a-f]{4}$/i.test(d.id) ? d.id.toUpperCase() : null;
+        const host = typeof d.host === 'string' && LAMP_HOST_RE.test(d.host.toLowerCase()) ? d.host.toLowerCase() : null;
+        const ip = typeof d.ip === 'string' && isPrivateIPv4(d.ip) ? d.ip : null;
+        const entry = bookRef.current.lamps.find((x) => x.id === l.lampId);
+        const mine = entry && (entry.lampId ?? lampIdOf(entry.host));
+        if (id && entry && mine && mine !== id) {
+          // A different lamp than the selected one answered (say, the other lamp's IP was typed in). Don't send
+          // anything more to it as if it were this one; let the person switch to it or add it.
+          const known = bookRef.current.lamps.some((x) => (x.lampId ?? lampIdOf(x.host)) === id);
+          l.hold = true;
+          l.savedTo = `888LIGHT ${id}`;
+          clearTimer();
+          setStatus({
+            state: l.live ? 'live' : 'off',
+            error: true,
+            other: { lampId: id, host, ip, known },
+            note: `Connected to 888LIGHT ${id}, not ${entry.name}.${l.live ? ' Live updates are paused.' : ' It saved the sky.'}`,
+          });
+          return;
+        }
+        if (id && entry) {
+          // Same lamp (or one we hadn't identified yet): learn its ID, and follow its address if the router moved it.
+          const next: LampEntry = { ...entry, lampId: id, host: host ?? entry.host, ip: ip ?? entry.ip };
+          // Reached by IP and the IP is now saved: keep opening the IP first (the name may not resolve here).
+          if (next.ip && new URL(l.origin).hostname === next.ip) next.preferIp = true;
+          if (next.host !== entry.host || next.ip !== entry.ip || next.lampId !== entry.lampId) saveLamp(next);
+        }
         if (!l.live) return void expect(ACK_MS); // Send once: its ack follows
         clearTimer();
         ready.current = true;
@@ -450,10 +501,12 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
       if (!l.live) {
         // Send once: the page closes itself after this.
         link.current = null;
+        if (l.hold) return; // a different lamp; the switch/add choice stays on screen
         setStatus(d.ok ? { state: 'off', note: `Saved to ${lampLatest.current.name} · ${saved(d)}.` } : { state: 'off', error: true, note: `The lamp said: ${d.err ?? 'something went wrong'}` });
         return;
       }
       ready.current = true;
+      if (l.hold) return;
       setStatus(
         d.ok
           ? { state: 'live', note: `Live · ${lampLatest.current.name} playing ${saved(d)} · synced ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}` }
@@ -482,7 +535,33 @@ export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { lamps: book.lamps, lamp, select, saveLamp, removeLamp, newId, status, open, stop, push, linked: () => !!link.current?.live };
+  /** A different lamp answered: switch to its entry (or add it), keep the open window, and carry on with it. */
+  const adoptOther = () => {
+    const o = status.other;
+    if (!o) return;
+    // The lamp may not know its own address yet; the one that just reached it works.
+    const reached = link.current ? new URL(link.current.origin).host : null;
+    const r = adoptLamp(bookRef.current.lamps, { lampId: o.lampId, host: o.host ?? reached, ip: o.ip, name: `888LIGHT ${o.lampId}` }, newId, false);
+    setBook({ lamps: r.lamps, selected: r.id });
+    const entry = r.lamps.find((x) => x.id === r.id)!;
+    const l = link.current;
+    if (l && !l.win?.closed) {
+      l.lampId = r.id;
+      l.hold = false;
+      if (l.live) {
+        ready.current = true;
+        setStatus({ state: 'live', note: `Live with ${entry.name}.` });
+        if (dirty.current) {
+          dirty.current = false;
+          setTimeout(() => pushLatest.current(), 0);
+        }
+        return;
+      }
+    }
+    setStatus({ state: 'off', note: `${r.added ? 'Added' : 'Switched to'} ${entry.name}.` });
+  };
+
+  return { lamps: book.lamps, lamp, select, saveLamp, removeLamp, newId, status, open, stop, push, adoptOther, linked: () => !!link.current?.live };
 }
 
 const BOOK_KEY = 'atmos.888lamps';
@@ -516,13 +595,13 @@ export function LampCard({ link, onExit }: { link: LampLink; onExit: () => void 
           </label>
           <label className="led-lamp-addr">
             <span>Address</span>
-            <input value={edit.host} onChange={(e) => setEdit({ ...edit, host: e.target.value })} placeholder="888light-ab12.local" spellCheck={false} autoCapitalize="off" autoCorrect="off" inputMode="url" />
+            <input value={edit.host} onChange={(e) => setEdit({ ...edit, host: e.target.value })} placeholder="888light-7c3a.local" spellCheck={false} autoCapitalize="off" autoCorrect="off" inputMode="url" />
           </label>
           <label className="led-lamp-addr">
             <span>IP fallback (optional)</span>
             <input value={edit.ip ?? ''} onChange={(e) => setEdit({ ...edit, ip: e.target.value, preferIp: false })} placeholder="192.168.1.40" spellCheck={false} autoCapitalize="off" autoCorrect="off" inputMode="url" />
           </label>
-          <p className="lamp-card-spec">The address is on the lamp's label and in its serial log. The IP is for networks or Android phones where the .local name won't open; it's in your router's device list.</p>
+          <p className="lamp-card-spec">Easiest: tap Open Atmos lab in the lamp's app and it adds itself. Otherwise the address is in the app and the lamp's serial log. The IP is for networks or Android phones where the .local name won't open; it's in your router's device list.</p>
           <div className="lamp-card-btns">
             <button
               className="l-pill dark"
@@ -549,7 +628,7 @@ export function LampCard({ link, onExit }: { link: LampLink; onExit: () => void 
               Remove this lamp
             </button>
           )}
-          {(!hostOk || !ipOk) && <p className="led-hint strong lamp-err">{!hostOk ? 'The address should look like 888light-ab12.local.' : 'The IP should look like 192.168.1.40.'}</p>}
+          {(!hostOk || !ipOk) && <p className="led-hint strong lamp-err">{!hostOk ? 'The address should look like 888light-7c3a.local.' : 'The IP should look like 192.168.1.40.'}</p>}
         </div>
       ) : (
         <>
@@ -588,6 +667,11 @@ export function LampCard({ link, onExit }: { link: LampLink; onExit: () => void 
           {status.note && (
             <p className={`led-hint strong ${status.state === 'live' && !status.error ? 'lamp-live' : ''} ${status.error ? 'lamp-err' : ''}`}>
               {status.note}
+              {status.other && (
+                <button className="lamp-card-x lamp-tryip" onClick={link.adoptOther}>
+                  {status.other.known ? 'Switch' : 'Add it and switch'} to 888LIGHT {status.other.lampId}
+                </button>
+              )}
               {status.tryIp && (
                 <button className="lamp-card-x lamp-tryip" onClick={() => link.open(status.state === 'opening', true)}>
                   Try {lamp.ip}

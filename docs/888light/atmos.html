@@ -156,8 +156,8 @@
       });
 
       // Tell the Lab we're up, so it can push what's on screen now and switch to live.
-      // The firmware fills in its own version; leds is the count the lamp drives.
-      tell({ type: 'atmos-ready', v: 1, fw: 'reference', leds: 23 });
+      // The firmware fills these in (5.3+): its version, LED count, chip ID, own address and IP. null = unknown.
+      tell({ type: 'atmos-ready', v: 1, fw: 'reference', leds: 23, id: null, host: null, ip: null });
     </script>
   </body>
 </html>

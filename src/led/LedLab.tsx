@@ -4,7 +4,7 @@ import { drawLamp, LAMP_LAYOUT, LampCard, LampIcon, paintLampIcon, useLampLink }
 import { COLLECTIONS } from '../data/collections';
 import { cloneGradient } from '../lib/gradient';
 import { download } from '../lib/exportCode';
-import { adalight, buildLayout, LAMP_888, lampCurrentScale, sceneBinary, sceneFrameCap, DEFAULT_LED, FRAMES, fastLedSketch, inToMm, layoutJson, LED_TYPES, ledStats, mmToIn, sampleLeds, gridFor, wledStill, type Mount, type LedLayout, type LedSettings, type LedShape } from '../lib/led';
+import { adalight, buildLayout, LAMP_888, lampCurrentScale, parseLampInvite, sceneBinary, sceneFrameCap, DEFAULT_LED, FRAMES, fastLedSketch, inToMm, layoutJson, LED_TYPES, ledStats, mmToIn, sampleLeds, gridFor, wledStill, type Mount, type LedLayout, type LedSettings, type LedShape } from '../lib/led';
 import { GradientRenderer, renderPixels } from '../render/renderer';
 import { gradientFromHash } from '../lib/share';
 import { blueprintHtml, blueprintSvg, templateHtml, templatePages, type BuildInfo, type Paper } from '../lib/blueprint';
@@ -148,7 +148,12 @@ export default function LedLab() {
   const [s, setS] = useState<LedSettings>(linked ? { ...initial.s, frameW: PIECE.frameW, frameH: PIECE.frameH, shape: PIECE.shape, margin: PIECE.margin } : initial.s);
   const [look, setLook] = useState<Look>(linked ? { ...initial.look, bezelWidth: 'none' } : initial.look);
   const [source, setSource] = useState(linked ? 'linked' : initial.source);
-  const [device, setDevice] = useState<Device>(initial.device);
+  // Opened from the 888LIGHT app's "Open Atmos lab" button: /led?lamp=888light-7c3a.local&ip=…&name=…
+  const [invite] = useState(() => parseLampInvite(location.search));
+  useEffect(() => {
+    if (location.search) history.replaceState(null, '', location.pathname + location.hash);
+  }, []);
+  const [device, setDevice] = useState<Device>(invite ? '888' : initial.device);
   const lampMode = device === '888';
   const studio = useStore((st) => st.gradient);
   const src = useMemo(
@@ -181,7 +186,7 @@ export default function LedLab() {
   const engineLook = useMemo(() => ({ ...look, ...out }), [look, out.brightness, out.gamma]); // eslint-disable-line react-hooks/exhaustive-deps
   const engine = useLedEngine(g, layout, s, engineLook, serial.send, lampMode);
   const [stillNote, setStillNote] = useState<string | null>(null);
-  const lamp = useLampLink(engine.lampScene, src.name);
+  const lamp = useLampLink(engine.lampScene, src.name, invite);
   // Live: every change to the sky or its output follows to the lamp, a beat after you stop moving.
   useEffect(() => {
     if (!lampMode || !lamp.linked()) return;

@@ -127,7 +127,7 @@
 .lamp-pick .lamp-card-x { padding-bottom: 12px; }
 .lamp-edit { display: flex; flex-direction: column; gap: 10px; }
 .lamp-card .l-pill:disabled { opacity: 0.4; }
-.lamp-card .lamp-err { color: #ff8a8f; }
+.lamp-card .led-hint.lamp-err { color: #ff8a8f; }
 .lamp-tryip { display: block; margin-top: 6px; color: #f4f3f0; text-decoration: underline; text-underline-offset: 3px; }
 .lamp-remove { align-self: flex-start; color: #ff8a8f; }
 @media (max-width: 900px) { .lamp-card select { font-size: 16px; } }

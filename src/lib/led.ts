@@ -354,7 +354,8 @@ export function lampCurrentScale(drive: Uint8Array, capMa = 450, maPerChannel = 
 }
 
 export interface LampEntry {
-  id: string;
+  id: string; // this list's own key
+  lampId?: string; // the lamp's chip ID, 4 hex digits in capitals (from 888light-xxxx.local or atmos-ready)
   name: string;
   host: string; // 888light-XXXX.local
   ip?: string; // fallback where .local doesn't resolve (some Android phones, some routers)
@@ -363,3 +364,58 @@ export interface LampEntry {
 
 /** Which address to open for a lamp. */
 export const lampTarget = (l: LampEntry) => (l.preferIp && l.ip ? l.ip : l.host);
+
+/** Firmware 5.3+ names each lamp from its chip: 888light-xxxx.local. */
+export const LAMP_HOST_RE = /^888light-([0-9a-f]{4})\.local$/;
+
+/** The lamp's chip ID ("7C3A") from its address, or null for anything else (an IP, the old 888light.local). */
+export const lampIdOf = (host?: string | null) => host?.toLowerCase().match(LAMP_HOST_RE)?.[1].toUpperCase() ?? null;
+
+/** A home-network IPv4 address: 10.x, 172.16–31.x or 192.168.x. */
+export function isPrivateIPv4(s: string): boolean {
+  const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const [a, b, c, d] = m.slice(1).map(Number);
+  if ([a, b, c, d].some((n) => n > 255)) return false;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+export interface LampInvite {
+  lampId: string;
+  host: string;
+  ip?: string;
+  name: string;
+}
+
+/**
+ * The lamp app's "Open Atmos lab" link: /led?lamp=888light-7c3a.local&ip=192.168.1.107&name=888LIGHT%207C3A.
+ * Anything that doesn't validate is ignored, all of it, so a bad link can't add a lamp.
+ */
+export function parseLampInvite(search: string): LampInvite | null {
+  const q = new URLSearchParams(search);
+  const host = q.get('lamp')?.trim().toLowerCase() ?? '';
+  const lampId = lampIdOf(host);
+  if (!lampId) return null;
+  const ip = q.get('ip')?.trim() || undefined;
+  if (ip && !isPrivateIPv4(ip)) return null;
+  const name = (q.get('name') ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) || `888LIGHT ${lampId}`;
+  return { lampId, host, ip, name };
+}
+
+/**
+ * Add a lamp to the list, or update the one it already is (same chip ID, or same address unless that entry is a
+ * different known lamp): its address and IP follow the lamp; the name stays whatever the person called it.
+ * Returns the list and the entry's key.
+ */
+export function adoptLamp(lamps: LampEntry[], inv: { lampId: string; host?: string | null; ip?: string | null; name: string }, newId: () => string, byAddress = true) {
+  const known =
+    lamps.find((l) => (l.lampId ?? lampIdOf(l.host)) === inv.lampId) ??
+    (byAddress && inv.host ? lamps.find((l) => l.host === inv.host && !(l.lampId && l.lampId !== inv.lampId)) : undefined);
+  if (known) {
+    const next: LampEntry = { ...known, lampId: inv.lampId, host: inv.host || known.host, ip: inv.ip || known.ip };
+    if (next.ip !== known.ip || next.host !== known.host) next.preferIp = false; // re-learn which address answers
+    return { lamps: lamps.map((l) => (l.id === known.id ? next : l)), id: known.id, added: false };
+  }
+  const entry: LampEntry = { id: newId(), lampId: inv.lampId, name: inv.name, host: inv.host || (inv.ip as string), ip: inv.ip || undefined };
+  return { lamps: [...lamps, entry], id: entry.id, added: true };
+}

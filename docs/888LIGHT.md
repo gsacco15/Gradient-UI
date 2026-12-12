@@ -18,10 +18,33 @@ failing silently.
 
 | From → to | Message | When |
 |---|---|---|
-| lamp → Lab | `{type:'atmos-ready', v:1, fw:'5.2', leds:23}` | on load. The Lab stops with "update your lamp" if `v` ≠ 1 or `leds` ≠ 23 |
+| lamp → Lab | `{type:'atmos-ready', v:1, fw:'5.3', leds:23, id:'7C3A', host:'888light-7c3a.local', ip:'192.168.1.107'}` | on load. The Lab stops with "update your lamp" if `v` ≠ 1 or `leds` ≠ 23. `id`, `host` and `ip` (5.3+) may be null, meaning unknown |
 | Lab → lamp | `{type:'atmos-scene', v:1, s:<base64url ATMS>, n:<name>}` | each change while live, about 0.5 s after the last edit |
 | lamp → Lab | `{type:'atmos-ack', ok, secs, fps, err}` | after every `POST /scene`, including the one from the link |
 | Lab → lamp | `{type:'atmos-motion', v:1, run, speed, pan, tilt}` | **planned**, not sent yet. The lamp clamps all values |
+
+**Opening the Lab from the lamp's app** (5.3+):
+- Link: `https://gradient-ui.vercel.app/led?lamp=888light-7c3a.local&ip=192.168.1.107&name=888LIGHT%207C3A`
+- Valid only if `lamp` matches `^888light-[0-9a-f]{4}\.local$` and `ip`, when given, is a private IPv4
+  address (10.x, 172.16–31.x, 192.168.x). Otherwise all three parameters are ignored.
+- The Lab finds the lamp by chip ID (the 4 hex digits) or by address. It updates that lamp's address and
+  IP, or adds it named `name`.
+- It then selects the lamp, switches to 888LIGHT mode, removes the parameters from the URL and shows
+  "Added 888LIGHT 7C3A".
+- On a first visit, the list starts with just that lamp.
+
+**Lamp identity (Lab):**
+- Entries are keyed by chip ID, taken from the address and confirmed by `atmos-ready`.
+- If a lamp answers with the selected entry's ID, the Lab saves any new `host` or `ip` it reports. If it was
+  reached by IP, it keeps trying the IP first.
+- If it answers with a **different** ID, the Lab shows "Connected to 888LIGHT 9F01, not Office".
+  - Live scenes are held, so nothing more is sent as if it were Office.
+  - The user is offered "Switch to" (if that lamp is listed) or "Add it and switch to" 888LIGHT 9F01. That
+    keeps the open window and resumes live.
+  - In Send once, the scene from the link was already saved by that lamp, so the message says so.
+- If an entry's address is the old `888light.local` and it times out, the message adds: "Lamps on firmware
+  5.3+ use their own name, e.g. 888light-7c3a.local. Open Atmos lab from the lamp's app to add it
+  automatically."
 
 **Origins:**
 - The lamp page accepts scenes only from `https://gradient-ui.vercel.app` (plus `http://localhost:5173`
