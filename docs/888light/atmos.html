@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
-  888LIGHT · /atmos receiver page (served by the lamp, firmware v5+).
+  888LIGHT · /atmos receiver page: REFERENCE ONLY. The page that ships is the one in the lamp firmware; the contract
+  both follow is docs/888LIGHT.md.
 
   Two ways a scene arrives from the Atmos LED Lab (https://gradient-ui.vercel.app/led):
     1. Send once / first load: the link carries it in the fragment, http://888light.local/atmos#s=<base64url ATMS>&n=<name>
@@ -116,8 +117,8 @@
       const q = new URLSearchParams(location.hash.slice(1));
       const first = q.get('s');
       const name = q.get('n') || '';
-      // Send once (c=1): save, say so, and close this window to go back to Atmos.
-      const once = q.get('c') === '1';
+      // Send once (once=1): save, report back, and close this window to go back to Atmos.
+      const once = q.get('once') === '1';
       // Who opened us (the Lab), so the first result can be reported too.
       const opener = window.opener;
       const tell = (msg) => {
@@ -155,7 +156,8 @@
       });
 
       // Tell the Lab we're up, so it can push what's on screen now and switch to live.
-      if (opener && !once) tell({ type: 'atmos-ready', v: 1 });
+      // The firmware fills in its own version; leds is the count the lamp drives.
+      tell({ type: 'atmos-ready', v: 1, fw: 'reference', leds: 23 });
     </script>
   </body>
 </html>

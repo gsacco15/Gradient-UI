@@ -1,3 +1,57 @@
+# Atmos ↔ 888LIGHT: contract (protocol v1)
+
+**This file is the contract.** The `/atmos` page built into the lamp firmware is the one that ships;
+`docs/888light/atmos.html` is a reference implementation the Lab is tested against. Any change to a link
+parameter or a message bumps `v` on both sides, so a mismatch shows up as "update your lamp" instead of
+failing silently.
+
+## Contract at a glance
+
+**Links** (top-level navigation from the Lab; everything after `#` stays in the browser):
+
+| Link | Meaning |
+|---|---|
+| `http://<lamp>/atmos#s=<base64url ATMS>&n=<URL-encoded name>` | Go live: save this scene, stay open, wait for live scenes |
+| `…&once=1` appended | Send once: save, post `atmos-ack`, then `window.close()` after ~1 s on success (stay open on error) |
+
+**Messages** (`postMessage`; the lamp page's opener is the Lab):
+
+| From → to | Message | When |
+|---|---|---|
+| lamp → Lab | `{type:'atmos-ready', v:1, fw:'5.2', leds:23}` | on load. The Lab stops with "update your lamp" if `v` ≠ 1 or `leds` ≠ 23 |
+| Lab → lamp | `{type:'atmos-scene', v:1, s:<base64url ATMS>, n:<name>}` | each change while live, about 0.5 s after the last edit |
+| lamp → Lab | `{type:'atmos-ack', ok, secs, fps, err}` | after every `POST /scene`, including the one from the link |
+| Lab → lamp | `{type:'atmos-motion', v:1, run, speed, pan, tilt}` | **planned**, not sent yet. The lamp clamps all values |
+
+**Origins:**
+- The lamp page accepts scenes only from `https://gradient-ui.vercel.app` (plus `http://localhost:5173`
+  and `http://localhost:4173` in development) and posts replies to that origin.
+- The Lab accepts replies only from `http://<the address it opened>` and only from the window it opened.
+
+**Timeouts (Lab):**
+- 10 s for the page to answer after opening.
+- 6 s for an `atmos-ack` after each scene.
+- If the page never answers: "No answer from <address>…", offering the lamp's saved IP when there is one.
+  A Send once window is closed.
+- If a live page that answered before goes quiet: the Lab says the window isn't answering, which on
+  iPhone means Safari paused the tab, and tells the user to switch to it once.
+
+**Lamps (Lab):**
+- The Lab keeps a list of lamps, each with a name (e.g. "Office"), an address (`888light-XXXX.local`)
+  and an optional IP fallback.
+- One lamp is selected, and the list is stored in the browser.
+- When the IP answers where the name didn't, the Lab tries that lamp's IP first from then on.
+
+**Output (Lab, 888LIGHT mode):**
+- The lamp has its own brightness and gamma, separate from the frame designer. Gamma starts at **2.2**;
+  the lamp adds no gamma.
+- The scene carries the gamma-corrected `drive` values with brightness applied. The lamp applies its
+  450 mA cap itself; the Lab doesn't pre-apply it, so it never gets applied twice.
+- The preview applies the same cap (≈20 mA per channel at full drive, all LEDs scaled evenly), so bright
+  skies look as bright in the Lab as on the lamp.
+
+---
+
 # Atmos LED Lab → 888LIGHT: "Send to 888LIGHT" (link handoff)
 
 Adds one more output to the LED Lab next to the options in the bridge doc. It needs no backend,
@@ -126,9 +180,9 @@ Verified end to end against a stand-in lamp server that validates ATMS like the 
 
 ### Send once without a lingering tab
 
-- **No live window open:** Send once opens `…/atmos#s=…&n=…&c=1`. With `c=1` the page saves the scene,
+- **No live window open:** Send once opens `…/atmos#s=…&n=…&once=1`. With `once=1` the page saves the scene,
   posts `atmos-ack` to the Lab, shows "Saved. Back to Atmos…" and calls `window.close()` after ~1 s.
-  It doesn't send `atmos-ready` in this mode.
+  It still sends `atmos-ready` (the Lab only uses it for the version check here).
 - **A live window already open:** Send once goes through that window with `postMessage`, so nothing new
   opens.
 - **Why a page at all:** a website served over HTTPS can't contact a device on the local network in the

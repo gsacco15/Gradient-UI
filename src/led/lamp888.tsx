@@ -1,6 +1,6 @@
 // 888LIGHT (STUDIO 888, object 001): the lamp's front view, its icon, and the live link to the lamp.
 import { useEffect, useRef, useState } from 'react';
-import { base64url, lamp888Layout, LAMP_888, lampHost, lampUrl } from '../lib/led';
+import { base64url, lamp888Layout, LAMP_888, lampHost, lampTarget, lampUrl, type LampEntry } from '../lib/led';
 
 export const LAMP_LAYOUT = lamp888Layout();
 
@@ -142,27 +142,35 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.drawImage(lensField(rgb), cx - R, cy - R, 2 * R, 2 * R);
   };
   const bare = () => {
-    // The frosted face lit from behind by 23 separate points: a crisp dot for each LED and a tight halo.
+    // Each LED as a defined point, to the lamp's real sizes: the 5 mm package (faint, so off LEDs still show), a
+    // 2.5 mm sharp core and a 6 mm halo that fades fast. Halos never overlap (ring 7.5 mm, Jewel 8 mm apart), and
+    // nothing is added on top of anything else, so neighbours keep a dark gap.
     ctx.fillStyle = '#1c1c1f';
     ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-    const halo = R * 0.06,
-      dot = Math.max(1.5, R * 0.021);
-    ctx.globalCompositeOperation = 'lighter';
+    const pkg = 5 * k,
+      core = Math.max(1, 1.25 * k),
+      halo = 3 * k;
     LEDS_MM.forEach((l, i) => {
       const x = cx + l.x * k,
         y = cy + l.y * k;
-      const col = `${rgb[i * 3]},${rgb[i * 3 + 1]},${rgb[i * 3 + 2]}`;
-      const g = ctx.createRadialGradient(x, y, dot * 0.6, x, y, halo);
-      g.addColorStop(0, `rgba(${col},0.55)`);
-      g.addColorStop(1, `rgba(${col},0)`);
-      ctx.fillStyle = g;
-      ctx.fillRect(x - halo, y - halo, 2 * halo, 2 * halo);
-    });
-    ctx.globalCompositeOperation = 'source-over';
-    LEDS_MM.forEach((l, i) => {
+      ctx.fillStyle = 'rgba(255,255,255,0.035)';
+      ctx.fillRect(x - pkg / 2, y - pkg / 2, pkg, pkg);
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = Math.max(0.5, 0.15 * k);
+      ctx.strokeRect(x - pkg / 2, y - pkg / 2, pkg, pkg);
+      const [r, g, b] = [rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]];
+      if (r + g + b < 6) return; // off
+      const h = ctx.createRadialGradient(x, y, core, x, y, halo);
+      h.addColorStop(0, `rgba(${r},${g},${b},0.5)`);
+      h.addColorStop(0.45, `rgba(${r},${g},${b},0.12)`);
+      h.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = h;
       ctx.beginPath();
-      ctx.arc(cx + l.x * k, cy + l.y * k, dot, 0, Math.PI * 2);
-      ctx.fillStyle = `rgb(${[0, 1, 2].map((c) => Math.min(255, Math.round(rgb[i * 3 + c] * 1.15 + 18))).join(',')})`;
+      ctx.arc(x, y, halo, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, core, 0, Math.PI * 2);
+      ctx.fillStyle = `rgb(${[r, g, b].map((v) => Math.min(255, Math.round(v * 1.15 + 18))).join(',')})`;
       ctx.fill();
     });
   };
@@ -251,182 +259,354 @@ export function paintLampIcon(svg: SVGSVGElement, rgb: Uint8Array) {
 
 // ---------------------------------------------------------------- Live link
 
+/** The protocol version both sides speak; see docs/888LIGHT.md. Bump it on any message change. */
+export const PROTOCOL_V = 1;
+const READY_MS = 10000; // the lamp's page loads over the local network and saves its first scene
+const ACK_MS = 6000; // a saved scene comes back as atmos-ack
+
 export type LinkState = 'off' | 'opening' | 'live' | 'closed';
 
 export interface LampStatus {
   state: LinkState;
   note: string | null;
+  error?: boolean;
+  tryIp?: boolean; // the name didn't answer and an IP is saved: offer it
+}
+
+interface LampBook {
+  lamps: LampEntry[];
+  selected: string;
+}
+
+const newId = () => Math.random().toString(36).slice(2, 8);
+
+function loadBook(): LampBook {
+  try {
+    const v = JSON.parse(localStorage.getItem(BOOK_KEY) ?? 'null') as LampBook | null;
+    if (v?.lamps?.length) return { lamps: v.lamps, selected: v.lamps.some((l) => l.id === v.selected) ? v.selected : v.lamps[0].id };
+  } catch {
+    /* fall through */
+  }
+  // First visit, or the single address saved before lamps had names.
+  let host = LAMP_888.host;
+  try {
+    host = lampHost(localStorage.getItem(OLD_KEY) ?? '') ?? host;
+  } catch {
+    /* private mode */
+  }
+  const id = newId();
+  return { lamps: [{ id, name: '888LIGHT', host }], selected: id };
 }
 
 /**
- * Talks to the lamp's own /atmos page. The first scene rides in the link; after that the Lab keeps a handle on
- * that tab and posts each new scene to it with postMessage, and the page (served by the lamp itself) saves it
- * with a same-origin POST /scene. Cross-tab messages aren't blocked the way an HTTPS page fetching a
- * local http:// address is, so this works from the deployed site.
+ * Talks to a lamp through its own /atmos page (the only way an HTTPS site can reach a device on the local network).
+ * Go live keeps that page open and posts each new scene to it; Send once opens it with `once=1`, and the page saves,
+ * reports back and closes itself. Every send expects an answer, and says plainly when none comes.
  */
 export function useLampLink(scene: () => { bytes: Uint8Array; secs: number } | null, name: string) {
-  const [addr, setAddrState] = useState(() => {
-    try {
-      return localStorage.getItem(LAMP_KEY) || LAMP_888.host;
-    } catch {
-      return LAMP_888.host;
-    }
-  });
-  const [status, setStatus] = useState<LampStatus>({
-    state: 'off',
-    note: null,
-  });
+  const [book, setBook] = useState<LampBook>(loadBook);
+  const lamp = book.lamps.find((l) => l.id === book.selected) ?? book.lamps[0];
+  const [status, setStatus] = useState<LampStatus>({ state: 'off', note: null });
   // The lamp page this tab opened: `live` stays linked for every change; otherwise it saves one sky and closes itself.
-  const link = useRef<{ win: Window | null; origin: string; live: boolean } | null>(null);
+  const link = useRef<{ win: Window | null; origin: string; live: boolean; lampId: string; viaIp: boolean } | null>(null);
   // The lamp's page is up and listening; changes made before that are sent once it says so.
   const ready = useRef(false);
   const dirty = useRef(false);
+  const timer = useRef(0);
 
-  const setAddr = (v: string) => setAddrState(v);
-  const remember = (host: string) => {
+  useEffect(() => {
     try {
-      localStorage.setItem(LAMP_KEY, host);
+      localStorage.setItem(BOOK_KEY, JSON.stringify(book));
     } catch {
       /* private mode */
     }
+  }, [book]);
+
+  const saveLamp = (l: LampEntry) => setBook((b) => ({ lamps: b.lamps.some((x) => x.id === l.id) ? b.lamps.map((x) => (x.id === l.id ? l : x)) : [...b.lamps, l], selected: l.id }));
+  const removeLamp = (id: string) =>
+    setBook((b) => {
+      const lamps = b.lamps.filter((x) => x.id !== id);
+      if (!lamps.length) return b;
+      return { lamps, selected: b.selected === id ? lamps[0].id : b.selected };
+    });
+  const select = (id: string) => {
+    if (link.current) close(false);
+    setBook((b) => ({ ...b, selected: id }));
+    setStatus({ state: 'off', note: null });
   };
+
   const describe = (s: { bytes: Uint8Array; secs: number }) => (s.secs ? `${s.secs.toFixed(1)} s loop` : 'still');
+  const clearTimer = () => window.clearTimeout(timer.current);
+  const close = (shut: boolean) => {
+    clearTimer();
+    if (shut) link.current?.win?.close();
+    link.current = null;
+  };
+
+  /** Nothing came back from the lamp's page in time. */
+  const noAnswer = () => {
+    const l = link.current;
+    if (!l) return;
+    const where = l.viaIp ? lamp.ip : lamp.host;
+    if (l.live && ready.current) {
+      // The page loaded before, so it's there but not answering: on iPhone, Safari pauses background tabs.
+      setStatus({ state: 'live', error: true, note: 'The lamp window isn’t answering. On iPhone, Safari pauses background tabs: switch to the lamp tab once, then come back.' });
+      return;
+    }
+    close(true);
+    setStatus({
+      state: 'off',
+      error: true,
+      tryIp: !l.viaIp && !!lamp.ip,
+      note: `No answer from ${where}. Check the lamp is on and on the same Wi-Fi${!l.viaIp && !lamp.ip ? ', or add its IP address' : ''}.`,
+    });
+  };
+  const expect = (ms: number) => {
+    clearTimer();
+    timer.current = window.setTimeout(noAnswer, ms);
+  };
 
   /**
-   * Send this scene to the lamp. A browser can't reach the lamp from an HTTPS page in the background, so the lamp's
-   * own page carries it: with Go live that page stays open; with Send once it pops up, saves, and closes itself.
-   * If a live page is already open, Send once just goes through it and nothing new opens.
+   * Send this scene to the selected lamp. `live` keeps its page open for every change. `viaIp` uses the saved IP.
+   * If a live page is already open, Send once goes through it and nothing new opens.
    */
-  const open = (live: boolean) => {
-    const host = lampHost(addr);
+  const open = (live: boolean, viaIp = false) => {
+    const target = viaIp ? lamp.ip : lampTarget(lamp);
+    const host = lampHost(target ?? '');
     if (!host) {
-      setStatus({
-        state: 'off',
-        note: 'That address doesn’t look right. Use 888light.local or the lamp’s IP, like 192.168.1.40.',
-      });
+      setStatus({ state: 'off', error: true, note: 'That address doesn’t look right. Use the lamp’s name, like 888light-ab12.local, or its IP, like 192.168.1.40.' });
       return;
     }
     const l = link.current;
-    if (!live && l?.live && ready.current && l.win && !l.win.closed && l.origin === `http://${host}`) {
+    if (!live && l?.live && ready.current && l.win && !l.win.closed && l.lampId === lamp.id) {
       push();
       return;
     }
     const s = scene();
     if (!s) return;
-    remember(host);
-    const url = lampUrl(host, s.bytes, name) + (live ? '' : '&c=1');
+    const url = lampUrl(host, s.bytes, name) + (live ? '' : '&once=1');
     const win = window.open(url, 'atmos-888light', 'popup,width=420,height=640');
     if (!win) {
       location.href = url;
       return;
     }
-    link.current = { win, origin: `http://${host}`, live };
+    link.current = { win, origin: `http://${host}`, live, lampId: lamp.id, viaIp: host === lampHost(lamp.ip ?? '') };
     ready.current = false;
     dirty.current = false;
-    setStatus(
-      live
-        ? { state: 'opening', note: `Opening the lamp at ${host}… keep that window open while you work.` }
-        : { state: 'off', note: `Sending a ${describe(s)} to the lamp…` },
-    );
+    expect(READY_MS);
+    setStatus(live ? { state: 'opening', note: `Opening ${lamp.name} at ${host}… keep that window open while you work.` } : { state: 'off', note: `Sending a ${describe(s)} to ${lamp.name}…` });
   };
 
   const stop = () => {
-    link.current = null;
-    setStatus({
-      state: 'off',
-      note: 'Live sync off. The lamp keeps playing the last sky.',
-    });
+    close(false);
+    setStatus({ state: 'off', note: 'Live sync off. The lamp keeps playing the last sky.' });
   };
 
-  /** Push the current scene to the linked lamp tab. */
+  /** Push the current scene to the linked lamp page. */
   const push = () => {
     const l = link.current;
     if (!l?.win) return;
     if (l.win.closed) {
-      link.current = null;
-      setStatus({
-        state: 'closed',
-        note: 'The lamp window was closed. Go live again to reconnect.',
-      });
+      close(false);
+      setStatus({ state: 'closed', note: 'The lamp window was closed. Go live again to reconnect.' });
       return;
     }
     if (!ready.current) return void (dirty.current = true);
     const s = scene();
     if (!s) return;
-    l.win.postMessage({ type: 'atmos-scene', v: 1, s: base64url(s.bytes), n: name }, l.origin);
+    l.win.postMessage({ type: 'atmos-scene', v: PROTOCOL_V, s: base64url(s.bytes), n: name }, l.origin);
+    expect(ACK_MS);
   };
 
   const pushLatest = useRef(push);
   pushLatest.current = push;
+  const lampLatest = useRef(lamp);
+  lampLatest.current = lamp;
 
   // Replies from the lamp's page.
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       const l = link.current;
       if (!l || e.origin !== l.origin || e.source !== l.win) return;
-      const d = e.data as {
-        type?: string;
-        ok?: boolean;
-        secs?: number;
-        err?: string;
-      };
-      if (!l.live) {
-        // Send once: the page saves the sky from its link, reports back, and closes itself.
-        if (d?.type === 'atmos-ack') {
-          link.current = null;
+      const d = e.data as { type?: string; v?: number; fw?: string; leds?: number; ok?: boolean; secs?: number; err?: string };
+      if (!d || typeof d !== 'object') return;
+      const saved = (ack: typeof d) => `${ack.secs ? `a ${Number(ack.secs).toFixed(1)} s loop` : 'a still'}`;
+      // The IP answered where the name didn't: try it first from now on.
+      if (l.viaIp && !lampLatest.current.preferIp) saveLamp({ ...lampLatest.current, preferIp: true });
+
+      if (d.type === 'atmos-ready') {
+        if ((d.v !== undefined && d.v !== PROTOCOL_V) || (d.leds !== undefined && d.leds !== LAMP_888.count)) {
+          close(true);
           setStatus({
             state: 'off',
-            note: d.ok ? `Saved to the lamp · ${d.secs ? `a ${Number(d.secs).toFixed(1)} s loop` : 'a still'}.` : `The lamp said: ${d.err ?? 'something went wrong'}`,
+            error: true,
+            note: `Update your lamp: it speaks Atmos v${d.v ?? '?'} with ${d.leds ?? '?'} LEDs${d.fw ? ` (firmware ${d.fw})` : ''}; the Lab sends v${PROTOCOL_V} for ${LAMP_888.count} LEDs.`,
           });
+          return;
         }
-        return;
-      }
-      if (d?.type === 'atmos-ready') {
-        // The page is up: send what's on screen now, in case it changed while the lamp's page was loading.
+        if (!l.live) return void expect(ACK_MS); // Send once: its ack follows
+        clearTimer();
         ready.current = true;
-        setStatus((st) => (st.state === 'opening' ? { state: 'live', note: 'Live. Changes here play on the lamp.' } : st));
+        setStatus({ state: 'live', note: `Live${d.fw ? ` · firmware ${d.fw}` : ''}. Changes here play on the lamp.` });
         if (dirty.current) pushLatest.current();
         dirty.current = false;
+        return;
       }
-      if (d?.type === 'atmos-ack')
-        setStatus(
-          d.ok
-            ? {
-                state: 'live',
-                note: `Live · lamp playing ${d.secs ? `a ${Number(d.secs).toFixed(1)} s loop` : 'a still'} · synced ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`,
-              }
-            : {
-                state: 'live',
-                note: `The lamp said: ${d.err ?? 'something went wrong'}`,
-              },
-        );
+      if (d.type !== 'atmos-ack') return;
+      clearTimer();
+      if (!l.live) {
+        // Send once: the page closes itself after this.
+        link.current = null;
+        setStatus(d.ok ? { state: 'off', note: `Saved to ${lampLatest.current.name} · ${saved(d)}.` } : { state: 'off', error: true, note: `The lamp said: ${d.err ?? 'something went wrong'}` });
+        return;
+      }
+      ready.current = true;
+      setStatus(
+        d.ok
+          ? { state: 'live', note: `Live · ${lampLatest.current.name} playing ${saved(d)} · synced ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}` }
+          : { state: 'live', error: true, note: `The lamp said: ${d.err ?? 'something went wrong'}` },
+      );
     };
     window.addEventListener('message', onMsg);
     const watch = setInterval(() => {
       const l = link.current;
       if (!l?.win?.closed) return;
-      link.current = null;
-      setStatus(
-        l.live
+      const wasLive = l.live;
+      close(false);
+      setStatus((st) =>
+        wasLive
           ? { state: 'closed', note: 'The lamp window was closed. Go live again to reconnect.' }
-          : { state: 'off', note: 'The lamp window closed before confirming. If the lamp didn’t change, check the address and that you’re on its Wi-Fi.' },
+          : st.note?.startsWith('Saved') || st.error
+            ? st
+            : { state: 'off', error: true, note: 'The lamp window closed before the lamp confirmed. If it didn’t change, check the address and that you’re on its Wi-Fi.' },
       );
     }, 1500);
     return () => {
       window.removeEventListener('message', onMsg);
       clearInterval(watch);
+      clearTimer();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return {
-    addr,
-    setAddr,
-    status,
-    open,
-    stop,
-    push,
-    linked: () => !!link.current?.live,
-  };
+  return { lamps: book.lamps, lamp, select, saveLamp, removeLamp, newId, status, open, stop, push, linked: () => !!link.current?.live };
 }
 
-const LAMP_KEY = 'atmos.888light';
+const BOOK_KEY = 'atmos.888lamps';
+const OLD_KEY = 'atmos.888light';
+
+type LampLink = ReturnType<typeof useLampLink>;
+
+/** The 888LIGHT card at the top of the Lab's panel: which lamp, Go live / Send once, and what the lamp said. */
+export function LampCard({ link, onExit }: { link: LampLink; onExit: () => void }) {
+  const [edit, setEdit] = useState<LampEntry | null>(null);
+  const { lamp, lamps, status } = link;
+  const live = status.state === 'live' || status.state === 'opening';
+  const hostOk = edit ? !!lampHost(edit.host) : true;
+  const ipOk = edit ? !edit.ip || !!lampHost(edit.ip) : true;
+
+  return (
+    <section className="led-group lamp-card">
+      <div className="lamp-card-head">
+        <h3>888LIGHT</h3>
+        <button className="lamp-card-x" onClick={onExit}>
+          Design a frame
+        </button>
+      </div>
+      <p className="lamp-card-spec">Kinetic desk light · 16-LED ring + 7-LED Jewel · Ø4 in frosted lens · 450 mA</p>
+
+      {edit ? (
+        <div className="lamp-edit">
+          <label className="led-lamp-addr">
+            <span>Name</span>
+            <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Office" maxLength={24} />
+          </label>
+          <label className="led-lamp-addr">
+            <span>Address</span>
+            <input value={edit.host} onChange={(e) => setEdit({ ...edit, host: e.target.value })} placeholder="888light-ab12.local" spellCheck={false} autoCapitalize="off" autoCorrect="off" inputMode="url" />
+          </label>
+          <label className="led-lamp-addr">
+            <span>IP fallback (optional)</span>
+            <input value={edit.ip ?? ''} onChange={(e) => setEdit({ ...edit, ip: e.target.value, preferIp: false })} placeholder="192.168.1.40" spellCheck={false} autoCapitalize="off" autoCorrect="off" inputMode="url" />
+          </label>
+          <p className="lamp-card-spec">The address is on the lamp's label and in its serial log. The IP is for networks or Android phones where the .local name won't open; it's in your router's device list.</p>
+          <div className="lamp-card-btns">
+            <button
+              className="l-pill dark"
+              disabled={!hostOk || !ipOk}
+              onClick={() => {
+                link.saveLamp({ ...edit, name: edit.name.trim() || '888LIGHT', host: lampHost(edit.host)!, ip: edit.ip ? lampHost(edit.ip)! : undefined });
+                setEdit(null);
+              }}
+            >
+              Save
+            </button>
+            <button className="l-pill ghost" onClick={() => setEdit(null)}>
+              Cancel
+            </button>
+          </div>
+          {lamps.some((l) => l.id === edit.id) && lamps.length > 1 && (
+            <button
+              className="lamp-card-x lamp-remove"
+              onClick={() => {
+                link.removeLamp(edit.id);
+                setEdit(null);
+              }}
+            >
+              Remove this lamp
+            </button>
+          )}
+          {(!hostOk || !ipOk) && <p className="led-hint strong lamp-err">{!hostOk ? 'The address should look like 888light-ab12.local.' : 'The IP should look like 192.168.1.40.'}</p>}
+        </div>
+      ) : (
+        <>
+          <div className="lamp-pick">
+            <label className="led-lamp-addr">
+              <span>Lamp</span>
+              <select value={lamp.id} onChange={(e) => link.select(e.target.value)} aria-label="Lamp">
+                {lamps.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} · {lampTarget(l)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="lamp-card-x" onClick={() => setEdit({ ...lamp })}>
+              Edit
+            </button>
+            <button className="lamp-card-x" onClick={() => setEdit({ id: link.newId(), name: '', host: '' })}>
+              + Add
+            </button>
+          </div>
+          <div className="lamp-card-btns">
+            {live ? (
+              <button className="l-pill ghost" onClick={link.stop}>
+                Stop live
+              </button>
+            ) : (
+              <button className="l-pill dark" onClick={() => link.open(true)}>
+                Go live
+              </button>
+            )}
+            <button className="l-pill ghost" onClick={() => link.open(false)}>
+              Send once
+            </button>
+          </div>
+          {status.note && (
+            <p className={`led-hint strong ${status.state === 'live' && !status.error ? 'lamp-live' : ''} ${status.error ? 'lamp-err' : ''}`}>
+              {status.note}
+              {status.tryIp && (
+                <button className="lamp-card-x lamp-tryip" onClick={() => link.open(status.state === 'opening', true)}>
+                  Try {lamp.ip}
+                </button>
+              )}
+            </p>
+          )}
+          <p className="led-hint">
+            <strong>Go live</strong> opens the lamp's page in a small window; keep it open and every change here plays on the lamp a moment later. <strong>Send once</strong> saves this sky: the lamp's page flashes up, saves it and closes itself (a website can only reach the lamp through the lamp's own page). Be on the same Wi-Fi as the lamp. Outer colours land on the ring, inner colours on the Jewel.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

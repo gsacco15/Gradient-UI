@@ -342,3 +342,24 @@ export function lampHost(input: string): string | null {
 export function lampUrl(host: string, scene: Uint8Array, name: string): string {
   return `http://${host}/atmos#s=${base64url(scene)}&n=${encodeURIComponent(name)}`;
 }
+
+/**
+ * The lamp's own current limit: it estimates ~20 mA per colour channel at full drive and dims everything evenly to
+ * stay under its cap. Returns the factor it will scale the drive values by (1 when under the cap).
+ */
+export function lampCurrentScale(drive: Uint8Array, capMa = 450, maPerChannel = 20): number {
+  let ma = 0;
+  for (let i = 0; i < drive.length; i++) ma += (drive[i] / 255) * maPerChannel;
+  return ma > capMa ? capMa / ma : 1;
+}
+
+export interface LampEntry {
+  id: string;
+  name: string;
+  host: string; // 888light-XXXX.local
+  ip?: string; // fallback where .local doesn't resolve (some Android phones, some routers)
+  preferIp?: boolean; // the IP answered when the name didn't, so try it first
+}
+
+/** Which address to open for a lamp. */
+export const lampTarget = (l: LampEntry) => (l.preferIp && l.ip ? l.ip : l.host);

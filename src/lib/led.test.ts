@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adalight, buildLayout, crc32, DEFAULT_LED, fastLedSketch, lamp888Layout, lampHost, lampUrl, ledStats, sampleLeds, sceneBinary, sceneFrameCap, toLed } from './led';
+import { adalight, buildLayout, crc32, DEFAULT_LED, fastLedSketch, lamp888Layout, lampCurrentScale, lampHost, lampTarget, lampUrl, ledStats, sampleLeds, sceneBinary, sceneFrameCap, toLed } from './led';
 
 describe('LED layout', () => {
   it('fills a 12 in square at 30 LEDs/m', () => {
@@ -144,5 +144,20 @@ describe('888LIGHT + ATMS', () => {
     expect(lampHost(' http://192.168.1.40/ ')).toBe('192.168.1.40');
     expect(lampHost('888LIGHT.local')).toBe('888light.local');
     expect(lampHost('bad host')).toBeNull();
+  });
+});
+
+describe('888LIGHT current limit', () => {
+  it('leaves dim skies alone and scales full white to 450 mA', () => {
+    expect(lampCurrentScale(new Uint8Array(69).fill(80))).toBe(1); // ~433 mA
+    // 23 LEDs × 3 channels × 20 mA = 1380 mA at full white.
+    expect(lampCurrentScale(new Uint8Array(69).fill(255))).toBeCloseTo(450 / 1380, 6);
+  });
+
+  it('opens the IP only once it has worked', () => {
+    const l = { id: 'a', name: 'Office', host: '888light-ab12.local', ip: '192.168.1.40' };
+    expect(lampTarget(l)).toBe('888light-ab12.local');
+    expect(lampTarget({ ...l, preferIp: true })).toBe('192.168.1.40');
+    expect(lampTarget({ ...l, ip: '', preferIp: true })).toBe('888light-ab12.local');
   });
 });

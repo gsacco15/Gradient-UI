@@ -1,10 +1,10 @@
 // LED Lab: preview a gradient as a wall-mounted LED light piece, size the build, and send it to real LEDs.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { drawLamp, LAMP_LAYOUT, LampIcon, paintLampIcon, useLampLink } from './lamp888';
+import { drawLamp, LAMP_LAYOUT, LampCard, LampIcon, paintLampIcon, useLampLink } from './lamp888';
 import { COLLECTIONS } from '../data/collections';
 import { cloneGradient } from '../lib/gradient';
 import { download } from '../lib/exportCode';
-import { adalight, buildLayout, LAMP_888, sceneBinary, sceneFrameCap, DEFAULT_LED, FRAMES, fastLedSketch, inToMm, layoutJson, LED_TYPES, ledStats, mmToIn, sampleLeds, gridFor, wledStill, type Mount, type LedLayout, type LedSettings, type LedShape } from '../lib/led';
+import { adalight, buildLayout, LAMP_888, lampCurrentScale, sceneBinary, sceneFrameCap, DEFAULT_LED, FRAMES, fastLedSketch, inToMm, layoutJson, LED_TYPES, ledStats, mmToIn, sampleLeds, gridFor, wledStill, type Mount, type LedLayout, type LedSettings, type LedShape } from '../lib/led';
 import { GradientRenderer, renderPixels } from '../render/renderer';
 import { gradientFromHash } from '../lib/share';
 import { blueprintHtml, blueprintSvg, templateHtml, templatePages, type BuildInfo, type Paper } from '../lib/blueprint';
@@ -35,6 +35,7 @@ interface Look {
   bezelWidth: BezelWidth;
   playing: boolean;
   spill?: boolean; // light spilling onto the wall around the piece
+  lamp?: { brightness: number; gamma: number }; // the 888LIGHT's own output, kept apart from the frame's
 }
 
 /** The starting piece, for the Lab and the home page: a dense oval, no bezel, bare LEDs beside the diffused glow. */
@@ -174,7 +175,11 @@ export default function LedLab() {
 
   const serial = useSerial();
   const glow = useMemo(() => [...src.points].sort((a, b) => a.pos - b.pos)[Math.floor(src.points.length / 2)]?.color ?? '#e0679a', [src]);
-  const engine = useLedEngine(g, layout, s, look, serial.send, lampMode);
+  // The 888LIGHT keeps its own brightness and gamma (2.2 to start; the lamp adds none), so a frame's settings don't carry over.
+  const out = lampMode ? { brightness: look.lamp?.brightness ?? 1, gamma: look.lamp?.gamma ?? 2.2 } : { brightness: look.brightness, gamma: look.gamma };
+  const setOut = (o: Partial<typeof out>) => setLook(lampMode ? { ...look, lamp: { ...out, ...o } } : { ...look, ...o });
+  const engineLook = useMemo(() => ({ ...look, ...out }), [look, out.brightness, out.gamma]); // eslint-disable-line react-hooks/exhaustive-deps
+  const engine = useLedEngine(g, layout, s, engineLook, serial.send, lampMode);
   const [stillNote, setStillNote] = useState<string | null>(null);
   const lamp = useLampLink(engine.lampScene, src.name);
   // Live: every change to the sky or its output follows to the lamp, a beat after you stop moving.
@@ -183,7 +188,7 @@ export default function LedLab() {
     const t = setTimeout(lamp.push, 450);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [g, look.brightness, look.gamma, look.playing, lampMode]);
+  }, [g, out.brightness, out.gamma, look.playing, lampMode]);
   const [paper, setPaper] = useState<Paper>(() => (/^en-US|^en-CA|^es-MX/.test(navigator.language) ? 'letter' : 'a4'));
   const build = (): BuildInfo => ({
     name: src.name,
@@ -261,39 +266,7 @@ export default function LedLab() {
         </section>
 
         <aside className="led-panel">
-          {lampMode && (
-            <section className="led-group lamp-card">
-              <div className="lamp-card-head">
-                <h3>888LIGHT</h3>
-                <button className="lamp-card-x" onClick={() => setDevice('frame')}>
-                  Design a frame
-                </button>
-              </div>
-              <p className="lamp-card-spec">Kinetic desk light · 16-LED ring + 7-LED Jewel · Ø4 in frosted lens</p>
-              <label className="led-lamp-addr">
-                <span>Lamp address</span>
-                <input value={lamp.addr} onChange={(e) => lamp.setAddr(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" inputMode="url" />
-              </label>
-              <div className="lamp-card-btns">
-                {lamp.status.state === 'live' || lamp.status.state === 'opening' ? (
-                  <button className="l-pill ghost" onClick={lamp.stop}>
-                    Stop live
-                  </button>
-                ) : (
-                  <button className="l-pill dark" onClick={() => lamp.open(true)}>
-                    Go live
-                  </button>
-                )}
-                <button className="l-pill ghost" onClick={() => lamp.open(false)}>
-                  Send once
-                </button>
-              </div>
-              {lamp.status.note && <p className={`led-hint strong ${lamp.status.state === 'live' ? 'lamp-live' : ''}`}>{lamp.status.note}</p>}
-              <p className="led-hint">
-                <strong>Go live</strong> opens the lamp's page in a small window; keep it open and every change here plays on the lamp a moment later. <strong>Send once</strong> saves this sky: the lamp's page flashes up, saves it and closes itself (a website can only reach the lamp through the lamp's own page). Your phone or computer needs to be on the same Wi-Fi as the lamp; if <strong>888light.local</strong> won't open, use its IP. Outer colours land on the ring, inner colours on the Jewel.
-              </p>
-            </section>
-          )}
+          {lampMode && <LampCard link={lamp} onExit={() => setDevice('frame')} />}
 
           <Group title="Sky">
             <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Gradient">
@@ -399,8 +372,9 @@ export default function LedLab() {
           )}
 
           <Group title="Output">
-            <Slider label="Brightness" value={look.brightness} onChange={(brightness) => setLook({ ...look, brightness })} min={0.05} max={1} step={0.01} show={`${Math.round(look.brightness * 100)}%`} />
-            <Slider label="Gamma" value={look.gamma} onChange={(gamma) => setLook({ ...look, gamma })} min={1} max={3} step={0.1} show={look.gamma.toFixed(1)} />
+            <Slider label="Brightness" value={out.brightness} onChange={(brightness) => setOut({ brightness })} min={0.05} max={1} step={0.01} show={`${Math.round(out.brightness * 100)}%`} />
+            <Slider label="Gamma" value={out.gamma} onChange={(gamma) => setOut({ gamma })} min={1} max={3} step={0.1} show={out.gamma.toFixed(1)} />
+            {lampMode && <p className="led-hint">The preview dims bright skies the way the lamp does: it keeps all 23 LEDs under 450 mA, about 20 mA per colour at full.</p>}
             <p className="led-hint">LEDs make dark shades look much brighter than a screen does, so skies look washed out. Gamma corrects that. 2.2 matches most screens; go higher if the dark parts still look pale on the wall. Only changes what's sent to the LEDs.</p>
           </Group>
 
@@ -586,6 +560,12 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
         // Synced to the 888LIGHT: the stage is the lamp itself, every frame.
         const frame = sampleAt(phase.current, false, LAMP_LAYOUT);
         state.current.send(frame.drive);
+        // The lamp dims evenly to stay under 450 mA; show the same. Light scales the drive; the screen sees it through gamma.
+        const cap = lampCurrentScale(frame.drive);
+        if (cap < 1) {
+          const k = Math.pow(cap, 1 / look.gamma);
+          for (let i = 0; i < frame.screen.length; i++) frame.screen[i] = Math.round(frame.screen[i] * k);
+        }
         drawLamp(canvas.current, look, frame.screen);
         if (lamp.current) paintLampIcon(lamp.current, frame.screen);
         return;

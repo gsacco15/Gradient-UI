@@ -121,3 +121,13 @@
 @media (max-width: 900px) {
   .led-stage-top .led-stage-meta { display: none; }
 }
+.lamp-card select { background-color: rgba(244, 243, 240, 0.06); border-color: rgba(244, 243, 240, 0.16); color: #f4f3f0; font-size: 14px; }
+.lamp-card select option { color: #141416; }
+.lamp-pick { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: end; }
+.lamp-pick .lamp-card-x { padding-bottom: 12px; }
+.lamp-edit { display: flex; flex-direction: column; gap: 10px; }
+.lamp-card .l-pill:disabled { opacity: 0.4; }
+.lamp-card .lamp-err { color: #ff8a8f; }
+.lamp-tryip { display: block; margin-top: 6px; color: #f4f3f0; text-decoration: underline; text-underline-offset: 3px; }
+.lamp-remove { align-self: flex-start; color: #ff8a8f; }
+@media (max-width: 900px) { .lamp-card select { font-size: 16px; } }
