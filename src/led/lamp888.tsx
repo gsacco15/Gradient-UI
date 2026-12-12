@@ -142,20 +142,29 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.drawImage(lensField(rgb), cx - R, cy - R, 2 * R, 2 * R);
   };
   const bare = () => {
-    // Dark frosted face with each LED's hot spot behind it.
+    // The frosted face lit from behind by 23 separate points: a crisp dot for each LED and a tight halo.
+    ctx.fillStyle = '#1c1c1f';
+    ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+    const halo = R * 0.06,
+      dot = Math.max(1.5, R * 0.021);
     ctx.globalCompositeOperation = 'lighter';
     LEDS_MM.forEach((l, i) => {
       const x = cx + l.x * k,
         y = cy + l.y * k;
       const col = `${rgb[i * 3]},${rgb[i * 3 + 1]},${rgb[i * 3 + 2]}`;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, R * 0.13);
-      g.addColorStop(0, `rgba(${col},1)`);
-      g.addColorStop(0.25, `rgba(${col},0.55)`);
+      const g = ctx.createRadialGradient(x, y, dot * 0.6, x, y, halo);
+      g.addColorStop(0, `rgba(${col},0.55)`);
       g.addColorStop(1, `rgba(${col},0)`);
       ctx.fillStyle = g;
-      ctx.fillRect(x - R * 0.13, y - R * 0.13, R * 0.26, R * 0.26);
+      ctx.fillRect(x - halo, y - halo, 2 * halo, 2 * halo);
     });
     ctx.globalCompositeOperation = 'source-over';
+    LEDS_MM.forEach((l, i) => {
+      ctx.beginPath();
+      ctx.arc(cx + l.x * k, cy + l.y * k, dot, 0, Math.PI * 2);
+      ctx.fillStyle = `rgb(${[0, 1, 2].map((c) => Math.min(255, Math.round(rgb[i * 3 + c] * 1.15 + 18))).join(',')})`;
+      ctx.fill();
+    });
   };
   if (look.view === 'leds') bare();
   else if (look.view === 'diffused') diffused();
