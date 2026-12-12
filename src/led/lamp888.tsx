@@ -32,7 +32,8 @@ const fieldW = (() => {
       });
       for (let i = 0; i < LEDS_MM.length; i++) w[p * LEDS_MM.length + i] /= sum || 1;
       const r = Math.hypot(x, y) / LENS_R;
-      fall[p] = Math.max(0, 0.42 + 0.58 * Math.exp(-(r * r) / 0.55)) * Math.min(1, sum * 1.6 + 0.35);
+      // Bright to the rim like the real lens, a little hotter in the middle where the Jewel sits.
+      fall[p] = 0.68 + 0.32 * Math.exp(-(r * r) / 0.45);
     }
   return { w, fall };
 })();
@@ -85,7 +86,7 @@ export interface LampLook {
   spill?: boolean;
 }
 
-/** The 888LIGHT from the front, lit with the sky: silver rings, chalk cup, frosted lens, stem and base. */
+/** The 888LIGHT's head from the front, lit with the sky: white cup ring around the frosted lens. */
 export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8Array) {
   if (!c) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -102,104 +103,44 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 
-  // Studio backdrop: carbon falling to a lit floor, like the product shots.
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  if (dark) {
-    bg.addColorStop(0, '#0b0b0c');
-    bg.addColorStop(0.62, '#141416');
-    bg.addColorStop(1, '#2a2b2e');
-  } else {
-    bg.addColorStop(0, '#f4f3f0');
-    bg.addColorStop(0.62, '#e9e7e2');
-    bg.addColorStop(1, '#d5d4d0');
-  }
+  // Plain studio backdrop: just the head, so it stands for every version of the lamp (desk, wall, head only).
+  const bg = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.hypot(W, H) * 0.6);
+  bg.addColorStop(0, dark ? '#18181b' : '#f4f3f0');
+  bg.addColorStop(1, dark ? '#0b0b0c' : '#e2e0db');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Fit the whole lamp (outer ring to base, about 4.3 lens radii tall) between the stage's top label and its
-  // control bar, which wraps to several rows on a phone.
+  // The head, as large as fits between the stage's top label and its control bar (several rows on a phone).
   const top = 64 * dpr,
     bottom = H - (W < 640 * dpr ? 170 : 76) * dpr;
-  const R = Math.max(8, Math.min(W * 0.2, (bottom - top) / 4.3)); // lens radius on screen
+  const R = Math.max(8, Math.min(W * 0.3, (bottom - top) / 2 / 1.16)); // lens radius on screen
   const cx = W / 2,
-    cy = top + 1.5 * R + Math.max(0, (bottom - top - 4.3 * R) / 2);
+    cy = top + (bottom - top) / 2;
   const [ar, ag, ab] = avg(rgb);
   const lit = (a: number) => `rgba(${ar},${ag},${ab},${a})`;
 
-  // Light thrown onto the backdrop and the table.
+  // Light thrown onto the wall around the head.
   if (look.spill !== false) {
-    const glow = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 4.2);
-    glow.addColorStop(0, lit(dark ? 0.32 : 0.2));
+    const glow = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 3.4);
+    glow.addColorStop(0, lit(dark ? 0.38 : 0.22));
     glow.addColorStop(1, lit(0));
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
-    const fy = cy + R * 2.55;
-    ctx.save();
-    ctx.translate(cx, fy);
-    ctx.scale(1, 0.18);
-    const floor = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 3.2);
-    floor.addColorStop(0, lit(dark ? 0.35 : 0.2));
-    floor.addColorStop(1, lit(0));
-    ctx.fillStyle = floor;
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 3.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
   }
 
-  const metal = (y0: number, y1: number) => {
-    const m = ctx.createLinearGradient(cx - R, y0, cx + R, y1);
-    m.addColorStop(0, dark ? '#e4e6e8' : '#f6f7f8');
-    m.addColorStop(0.45, dark ? '#8d9196' : '#a7abb0');
-    m.addColorStop(1, dark ? '#c9ccd0' : '#7f8388');
-    return m;
-  };
-
-  // Base (a brushed disc with a visible edge) and stem.
-  const baseY = cy + R * 2.45;
-  const bw = R * 1.05, bh = R * 0.17;
-  const disc = (y: number, fill: string | CanvasGradient) => {
-    ctx.beginPath();
-    ctx.ellipse(cx, y, bw, bh, 0, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-  };
-  disc(baseY + R * 0.05, dark ? '#2b2d30' : '#8a8e93');
-  const face = ctx.createLinearGradient(cx - bw, 0, cx + bw, 0);
-  face.addColorStop(0, dark ? '#55595e' : '#9a9ea3');
-  face.addColorStop(0.5, dark ? '#b9bcc0' : '#eef0f1');
-  face.addColorStop(1, dark ? '#46494d' : '#868a8f');
-  disc(baseY, face);
-  const sw = R * 0.12;
-  const stem = ctx.createLinearGradient(cx - sw, 0, cx + sw, 0);
-  stem.addColorStop(0, dark ? '#5d6166' : '#8a8e93');
-  stem.addColorStop(0.5, dark ? '#c9ccd0' : '#e6e8ea');
-  stem.addColorStop(1, dark ? '#4a4d51' : '#7b7f84');
-  ctx.fillStyle = stem;
-  ctx.fillRect(cx - sw / 2, cy + R * 1.4, sw, baseY - (cy + R * 1.4));
-
-  // Gimbal rings.
-  const ring = (r: number, w: number) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.lineWidth = w;
-    ctx.strokeStyle = metal(cy - r, cy + r);
-    ctx.stroke();
-  };
-  ring(R * 1.44, R * 0.085);
-  ring(R * 1.27, R * 0.035);
-  // Pivots where the cup meets the inner ring.
-  ctx.fillStyle = dark ? '#c9ccd0' : '#8d9196';
-  for (const s of [-1, 1]) ctx.fillRect(cx + s * R * 1.22 - R * 0.05, cy - R * 0.02, R * 0.1, R * 0.04);
-
-  // The chalk cup rim around the lens.
+  // The white cup rim around the lens, with a soft shadow so it holds its edge on a light wall.
+  ctx.save();
+  ctx.shadowColor = dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.18)';
+  ctx.shadowBlur = R * 0.12;
+  ctx.shadowOffsetY = R * 0.03;
   ctx.beginPath();
   ctx.arc(cx, cy, R * 1.1, 0, Math.PI * 2);
-  const cup = ctx.createLinearGradient(cx, cy - R, cx, cy + R);
-  cup.addColorStop(0, dark ? '#d9d8d4' : '#f4f3f0');
-  cup.addColorStop(1, dark ? '#8f8e8a' : '#c9c8c4');
+  const cup = ctx.createLinearGradient(cx, cy - R * 1.1, cx, cy + R * 1.1);
+  cup.addColorStop(0, '#ffffff');
+  cup.addColorStop(1, dark ? '#e4e3df' : '#ecebe7');
   ctx.fillStyle = cup;
   ctx.fill();
+  ctx.restore();
 
   // The lens.
   ctx.save();
@@ -250,7 +191,7 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   const sheen = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.45, 0, cx, cy, R);
   sheen.addColorStop(0, 'rgba(255,255,255,0.07)');
   sheen.addColorStop(0.7, 'rgba(255,255,255,0)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0.35)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.2)');
   ctx.fillStyle = sheen;
   ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
   ctx.restore();
@@ -266,10 +207,10 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   }
 }
 
-/** The lamp from the front, as in the STUDIO 888 profile icon. Its lens shows the live sky. */
+/** The lamp's head from the front: white ring, frosted lens. Its lens shows the live sky. */
 export function LampIcon({ lens }: { lens: React.RefObject<SVGSVGElement | null> }) {
   return (
-    <svg ref={lens} className="lamp-icon" viewBox="0 0 40 48" aria-hidden>
+    <svg ref={lens} className="lamp-icon" viewBox="0 0 40 40" aria-hidden>
       <defs>
         <radialGradient id="lamp-icon-lens" cx="50%" cy="50%" r="50%">
           <stop offset="0" stopColor="#ff2a2a" />
@@ -277,12 +218,8 @@ export function LampIcon({ lens }: { lens: React.RefObject<SVGSVGElement | null>
           <stop offset="1" stopColor="#8f0a12" />
         </radialGradient>
       </defs>
-      <ellipse cx="20" cy="44.5" rx="9.5" ry="2.1" fill="#a7abb0" />
-      <rect x="19" y="33" width="2" height="11.5" fill="#a7abb0" />
-      <circle cx="20" cy="18" r="15.6" fill="none" stroke="#c9ccd0" strokeWidth="1.9" />
-      <circle cx="20" cy="18" r="13.2" fill="none" stroke="#8d9196" strokeWidth="0.9" />
-      <circle cx="20" cy="18" r="11.6" fill="#e9e8e4" />
-      <circle cx="20" cy="18" r="10.4" fill="url(#lamp-icon-lens)" />
+      <circle cx="20" cy="20" r="19" fill="#ffffff" />
+      <circle cx="20" cy="20" r="15.6" fill="url(#lamp-icon-lens)" />
     </svg>
   );
 }
