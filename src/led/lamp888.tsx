@@ -183,10 +183,10 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.restore();
   }
   // Frosted sheen and the lip's shadow.
-  const sheen = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.45, 0, cx, cy, R);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.07)');
-  sheen.addColorStop(0.7, 'rgba(255,255,255,0)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0.2)');
+  // Centred on the lens: an off-centre highlight drew a visible ring across the glow.
+  const sheen = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R);
+  sheen.addColorStop(0, 'rgba(0,0,0,0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.16)');
   ctx.fillStyle = sheen;
   ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
   ctx.restore();
