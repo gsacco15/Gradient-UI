@@ -71,3 +71,55 @@ Later, the cloud relay (bridge doc, option C) can deliver the same ATMS package;
   (default `888light.local`, remembered in the browser) and the send button. It renders the loop at
   20 fps (one frame of the moment on screen for still skies), caps it at the lamp's 64 KB, and opens
   `http://<host>/atmos#s=…&n=…` in a new tab from the click.
+
+## Live sync (Lab → lamp, as you edit)
+
+The LED Lab has a **888LIGHT** button at the top of the stage. Tapping it syncs the Lab to the lamp:
+- The stage becomes a live front view of the 888LIGHT, lit by the same 23 colours the lamp gets.
+- The panel swaps the frame-builder controls for the lamp card (address, **Go live**, **Send once**).
+- The button's own lens shows the sky.
+
+**Go live** opens the lamp's `/atmos` page once (with the first scene in `#s=`, exactly as above) and
+keeps a handle to that tab. From then on, every change in the Lab is posted to the tab with
+`postMessage`, about 0.5 s after the user stops moving a control. The lamp's page saves it with a
+same-origin `POST /scene`. Messages between tabs aren't subject to mixed-content or Private Network
+Access rules, so this works from the HTTPS site.
+
+Messages (all `postMessage`, structured-clone objects):
+
+| Direction | Message | When |
+|---|---|---|
+| lamp page → Lab | `{type:'atmos-ready', v:1}` | the page has loaded and has an opener |
+| Lab → lamp page | `{type:'atmos-scene', v:1, s:<base64url ATMS>, n:<sky name>}` | each change while live |
+| lamp page → Lab | `{type:'atmos-ack', ok, secs, fps, err}` | after each `POST /scene` (the first, from `#s=`, included) |
+
+- **The Lab** only accepts messages whose origin is `http://<lamp address>` and that come from the
+  tab it opened.
+- **The lamp page** only accepts scenes from the origins in its `ALLOW` list
+  (`https://gradient-ui.vercel.app`, plus `localhost:5173` and `localhost:4173` for development).
+- **Scenes that arrive while a save is in flight** are coalesced: only the newest is saved next.
+
+**Drop-in page for the firmware: [`docs/888light/atmos.html`](888light/atmos.html).**
+- It's self-contained, with no external requests, in the STUDIO 888 look (carbon, chalk, spaced caps).
+- It handles both `#s=` and live messages, shows a lens preview of the scene and links back to `/`.
+- Serve it at `GET /atmos` with `Content-Type: text/html`, e.g. as a `PROGMEM` raw string literal.
+- Older firmware pages still work for **Send once**. **Go live** needs this page, because it's what
+  sends `atmos-ready` and listens for scenes.
+
+Limits:
+- **iPhone:** Safari has no pop-up windows, so the lamp page opens as a tab. iOS may pause a
+  background tab. If live updates stall, switch to the lamp tab once and back.
+- **Desktop:** Chrome and Safari open it as a small window and stay live.
+- **Closing the lamp tab:** the Lab notices and offers to go live again. The lamp keeps playing
+  the last sky.
+
+Where the Lab side lives: `src/led/lamp888.tsx`.
+- `drawLamp`: the stage view. The lens light is the 23 LEDs blended by distance across the frosted lens.
+- `LampIcon` and `paintLampIcon`: the button.
+- `useLampLink`: the live link.
+
+Verified end to end against a stand-in lamp server that validates ATMS like the firmware. Results:
+- Still: 85 B.
+- 10 s loop: 13,816 B, 200 frames at 20 fps.
+- A brightness change was re-sent live.
+- Closing the tab was detected.

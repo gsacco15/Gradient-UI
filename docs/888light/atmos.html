@@ -1,0 +1,149 @@
+<!doctype html>
+<!--
+  888LIGHT · /atmos receiver page (served by the lamp, firmware v5+).
+
+  Two ways a scene arrives from the Atmos LED Lab (https://gradient-ui.vercel.app/led):
+    1. Send once / first load: the link carries it in the fragment, http://888light.local/atmos#s=<base64url ATMS>&n=<name>
+    2. Live: the Lab keeps this tab open and posts {type:'atmos-scene', v:1, s, n} to it with postMessage.
+  Either way this page POSTs the base64url text to the lamp's own /scene (same origin, so no CORS or
+  mixed-content rules apply) and reports back to the Lab with {type:'atmos-ack', ok, secs, fps, err}.
+
+  Embed as-is in the firmware (e.g. a PROGMEM raw string) and serve it with Content-Type text/html at GET /atmos.
+  No external files: fonts and the mark are inline so it works on a network without internet.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>888LIGHT · Atmos</title>
+    <style>
+      :root { --carbon: #141416; --chalk: #f4f3f0; --silver: #a7abb0; --mars: #d70d18; --tide: #8fb6ff; }
+      * { box-sizing: border-box; margin: 0; }
+      html, body { height: 100%; }
+      body { background: var(--carbon); color: var(--chalk); font: 300 16px/1.5 Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif; display: grid; place-items: center; padding: 32px 20px; -webkit-font-smoothing: antialiased; }
+      main { width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px; }
+      .kicker { font-size: 11px; font-weight: 400; letter-spacing: 0.32em; color: var(--silver); text-transform: uppercase; }
+      h1 { font-weight: 300; font-size: 30px; letter-spacing: 0.24em; text-transform: uppercase; padding-left: 0.24em; }
+      .lens { width: 168px; height: 168px; border-radius: 50%; position: relative; background: #0a0a0a; box-shadow: 0 0 0 9px #e2e1dd, 0 0 0 14px var(--carbon), 0 0 0 17px #8d9196, 0 0 90px -10px var(--glow, rgba(215, 13, 24, 0.45)); transition: box-shadow 0.6s; overflow: hidden; }
+      .lens::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 50%, var(--c0, #ff2a2a) 0%, var(--c1, #d70d18) 45%, var(--c2, #6d0910) 100%); transition: background 0.6s; }
+      .status { min-height: 48px; display: flex; flex-direction: column; gap: 4px; }
+      .status b { font-weight: 400; font-size: 18px; }
+      .status span { font-size: 13px; color: var(--silver); }
+      .live { display: none; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--chalk); }
+      .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--mars); animation: pulse 1.6s ease-in-out infinite; }
+      body.is-live .live { display: inline-flex; }
+      .err b { color: #ff6b6b; }
+      a { color: var(--chalk); font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; text-decoration: none; border: 1px solid rgba(244, 243, 240, 0.25); border-radius: 999px; padding: 12px 22px; }
+      a:hover { border-color: var(--chalk); }
+      @keyframes pulse { 50% { opacity: 0.3; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">Studio 888 · Object 001</p>
+      <h1>888Light</h1>
+      <div class="lens" id="lens" aria-hidden="true"></div>
+      <div class="status" id="status"><b>Waiting for a sky</b><span>Send one from the Atmos LED Lab.</span></div>
+      <p class="live"><i></i>Live from Atmos · keep this tab open</p>
+      <a href="/">Lamp controls</a>
+    </main>
+    <script>
+      // Pages allowed to drive the lamp live. Add your own domain here if the Lab moves.
+      const ALLOW = ['https://gradient-ui.vercel.app', 'http://localhost:5173', 'http://localhost:4173'];
+      const statusEl = document.getElementById('status');
+      const lens = document.getElementById('lens');
+
+      const show = (title, sub, error) => {
+        statusEl.className = 'status' + (error ? ' err' : '');
+        statusEl.innerHTML = '';
+        const b = document.createElement('b');
+        b.textContent = title;
+        const s = document.createElement('span');
+        s.textContent = sub || '';
+        statusEl.append(b, s);
+      };
+
+      // Tint the lens with the scene's first frame: ring (LEDs 0–15) at the edge, Jewel (16–22) in the middle.
+      const preview = (b64) => {
+        try {
+          const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+          const n = bin.charCodeAt(6) | (bin.charCodeAt(7) << 8);
+          const at = (i) => [0, 1, 2].map((c) => bin.charCodeAt(16 + i * 3 + c));
+          const mix = (from, to) => {
+            const m = [0, 0, 0];
+            for (let i = from; i < to && i < n; i++) at(i).forEach((v, c) => (m[c] += v / (to - from)));
+            return m;
+          };
+          // The scene is gamma-corrected for the LEDs; undo it roughly so the screen looks like the lamp.
+          const css = (m) => 'rgb(' + m.map((v) => Math.round(255 * Math.pow(v / 255, 1 / 2.2))).join(',') + ')';
+          const jewel = mix(16, 23), ring = mix(0, 16);
+          lens.style.setProperty('--c0', css(jewel));
+          lens.style.setProperty('--c1', css(jewel.map((v, i) => (v + ring[i]) / 2)));
+          lens.style.setProperty('--c2', css(ring));
+          lens.style.setProperty('--glow', css(ring).replace('rgb', 'rgba').replace(')', ',0.5)'));
+        } catch (e) {
+          /* the lamp still gets the scene */
+        }
+      };
+
+      // One POST at a time; if new scenes arrive meanwhile, only the latest is sent next.
+      let busy = false, pending = null;
+      const save = async (job) => {
+        if (busy) return void (pending = job);
+        busy = true;
+        show('Saving…', job.name);
+        preview(job.s);
+        let reply;
+        try {
+          const r = await fetch('/scene', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: job.s });
+          reply = await r.json();
+        } catch (e) {
+          reply = { ok: false, err: 'The lamp didn’t answer (' + e.message + ')' };
+        }
+        if (reply.ok) show(job.name || 'Saved', reply.secs ? 'Playing a ' + Number(reply.secs).toFixed(1) + ' s loop at ' + reply.fps + ' fps' : 'Showing a still');
+        else show('Couldn’t save that sky', reply.err || 'Unknown error', true);
+        if (job.reply) job.reply({ type: 'atmos-ack', ok: !!reply.ok, secs: reply.secs || 0, fps: reply.fps || 0, err: reply.err || null });
+        busy = false;
+        if (pending) {
+          const next = pending;
+          pending = null;
+          save(next);
+        }
+      };
+
+      // 1. A scene in the link.
+      const q = new URLSearchParams(location.hash.slice(1));
+      const first = q.get('s');
+      const name = q.get('n') || '';
+      // Who opened us (the Lab), so the first result can be reported too.
+      const opener = window.opener;
+      const tell = (msg) => {
+        if (!opener) return;
+        for (const origin of ALLOW) {
+          try {
+            opener.postMessage(msg, origin);
+          } catch (e) {
+            /* opener on another origin: that's fine, the right one receives it */
+          }
+        }
+      };
+      if (first) {
+        history.replaceState(null, '', '/atmos'); // a reload doesn't resend
+        save({ s: first, name, reply: tell });
+      }
+
+      // 2. Live scenes from the Lab tab that opened this page.
+      window.addEventListener('message', (e) => {
+        if (!ALLOW.includes(e.origin)) return;
+        const d = e.data;
+        if (!d || d.type !== 'atmos-scene' || d.v !== 1 || typeof d.s !== 'string') return;
+        document.body.classList.add('is-live');
+        save({ s: d.s, name: typeof d.n === 'string' ? d.n : '', reply: (msg) => e.source.postMessage(msg, e.origin) });
+      });
+
+      // Tell the Lab we're up, so it can push what's on screen now and switch to live.
+      if (opener) tell({ type: 'atmos-ready', v: 1 });
+    </script>
+  </body>
+</html>
