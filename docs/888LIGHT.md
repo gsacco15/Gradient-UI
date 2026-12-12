@@ -46,6 +46,18 @@ failing silently.
   5.3+ use their own name, e.g. 888light-7c3a.local. Open Atmos lab from the lamp's app to add it
   automatically."
 
+**Agreed decisions:**
+- **Send once doesn't wait for identity.** The lamp saves the scene from `#s=` straight away. If a
+  different lamp than the selected one answers, the Lab reports which lamp saved it; it doesn't hold the
+  scene until confirmed.
+- **Send to all (firmware 6, planned, additive to v1).** The Lab opens one window, to the selected lamp,
+  which acts as the hub:
+  1. `atmos-ready` adds `relay:true, siblings:[{id, host, ip, fw}]`, the lamps the hub can see.
+  2. Scenes add `to:'all'` or `to:['7C3A','9F01']`. For Send once, the link adds `&to=all`.
+  3. The hub replies once for all lamps: `{type:'atmos-acks', results:[{id, ok, secs, fps, err}]}`.
+  4. Every lamp gets the same ATMS package (all heads have 23 LEDs). A lamp with a different count would
+     be listed in `siblings` with its count, so the Lab can skip it or build it its own scene.
+
 **Origins:**
 - The lamp page accepts scenes only from `https://gradient-ui.vercel.app` (plus `http://localhost:5173`
   and `http://localhost:4173` in development) and posts replies to that origin.
