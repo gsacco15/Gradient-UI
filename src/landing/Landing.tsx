@@ -119,9 +119,9 @@ function Home() {
       <LandingNav />
 
       <Hero sky={sky} />
-      <StoreBand />
       <HowItWorks />
       <LabSection g={sky.sky.g} />
+      <StoreBand />
       <CommunityWall limit={8} />
 
       <section className="l-final">
