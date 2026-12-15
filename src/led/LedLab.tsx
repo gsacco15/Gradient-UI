@@ -1,6 +1,6 @@
 // LED Lab: preview a gradient as a wall-mounted LED light piece, size the build, and send it to real LEDs.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { drawLamp, figure8, FIGURE8_SECS, LAMP_LAYOUT, LampCard, LampIcon, paintLampIcon, useLampLink, type LampModel } from './lamp888';
+import { drawLamp, LAMP_LAYOUT, LampCard, LampIcon, paintLampIcon, useLampLink, type LampModel } from './lamp888';
 import { COLLECTIONS } from '../data/collections';
 import { cloneGradient } from '../lib/gradient';
 import { download } from '../lib/exportCode';
@@ -37,7 +37,6 @@ interface Look {
   spill?: boolean; // light spilling onto the wall around the piece
   lamp?: { brightness: number; gamma: number }; // the 888LIGHT's own output, kept apart from the frame's
   lampModel?: LampModel; // which 888LIGHT the stage shows: the STILL (head) or the kinetic one in its rings
-  lampMotion?: boolean; // the kinetic lamp's figure-8 (on unless turned off)
 }
 
 /** The starting piece, for the Lab and the home page: a dense oval, no bezel, bare LEDs beside the diffused glow. */
@@ -256,7 +255,7 @@ export default function LedLab() {
       </nav>
 
       <div className="led-grid">
-        <section className={`led-stage room-${look.room}`}>
+        <section className={`led-stage room-${kinetic ? 'dark' : look.room}`}>
           <canvas ref={engine.canvas} className="led-canvas" aria-label={lampMode ? `${g.name} on the ${kinetic ? '888LIGHT' : '888LIGHT STILL'}` : `${g.name} on ${stats.count} LEDs`} />
           <div className="led-stage-top">
             <span>
@@ -273,15 +272,10 @@ export default function LedLab() {
           </div>
           <div className="led-stage-bar">
             <Seg value={look.view} onChange={(view) => setLook({ ...look, view })} options={[['diffused', 'Diffused'], ['leds', 'Bare LEDs'], ['split', 'Split']]} />
-            <Seg value={look.room} onChange={(room) => setLook({ ...look, room })} options={[['dark', 'Dark room'], ['light', 'Daylight']]} />
+            {!kinetic && <Seg value={look.room} onChange={(room) => setLook({ ...look, room })} options={[['dark', 'Dark room'], ['light', 'Daylight']]} />}
             <button className={`led-chip ${look.spill !== false ? 'on' : ''}`} onClick={() => setLook({ ...look, spill: look.spill === false })} aria-pressed={look.spill !== false} title="Light spilling onto the wall around the piece">
               Wall glow {look.spill !== false ? 'on' : 'off'}
             </button>
-            {kinetic && (
-              <button className={`led-chip ${look.lampMotion !== false ? 'on' : ''}`} onClick={() => setLook({ ...look, lampMotion: look.lampMotion === false })} aria-pressed={look.lampMotion !== false} title="The kinetic 888LIGHT's slow figure-8">
-                Figure-8 {look.lampMotion !== false ? 'on' : 'off'}
-              </button>
-            )}
             {g.motion.mode !== 'none' && (
               <button className="led-chip" onClick={() => setLook({ ...look, playing: !look.playing })}>
                 {look.playing ? 'Pause' : 'Play'}
@@ -556,7 +550,6 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
   state.current = { g, layout, s, look, send, lampMode };
   const [exporting, setExporting] = useState(false);
   const lamp = useRef<SVGSVGElement | null>(null);
-  const pose = useRef(0.08); // the kinetic lamp's place in its figure-8; starts just off square so you see it's 3D
   const tools = useRef<{ r: GradientRenderer; read: CanvasRenderingContext2D; grid: HTMLCanvasElement } | null>(null);
   const phase = useRef(0);
 
@@ -587,7 +580,6 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
       return;
     }
     let raf = 0, last = 0, lampAt = 0;
-    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const { g, look } = state.current;
@@ -604,8 +596,7 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
           const k = Math.pow(cap, 1 / look.gamma);
           for (let i = 0; i < frame.screen.length; i++) frame.screen[i] = Math.round(frame.screen[i] * k);
         }
-        if (look.lampModel === 'kinetic' && look.lampMotion !== false && !reduceMotion) pose.current = (pose.current + dt / FIGURE8_SECS) % 1;
-        drawLamp(canvas.current, look, frame.screen, look.lampModel === 'kinetic' ? figure8(pose.current) : undefined);
+        drawLamp(canvas.current, look, frame.screen);
         if (lamp.current) paintLampIcon(lamp.current, frame.screen);
         return;
       }

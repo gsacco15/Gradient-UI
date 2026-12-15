@@ -1,5 +1,6 @@
 // 888LIGHT (STUDIO 888, object 001): the lamp's front view, its icon, and the live link to the lamp.
 import { useEffect, useRef, useState } from 'react';
+import bodySrc from './888light-body.webp';
 import { adoptLamp, base64url, isPrivateIPv4, lamp888Layout, LAMP_888, LAMP_HOST_RE, lampHost, lampIdOf, lampTarget, lampUrl, type LampEntry, type LampInvite } from '../lib/led';
 
 export const LAMP_LAYOUT = lamp888Layout();
@@ -88,19 +89,23 @@ export interface LampLook {
   lampModel?: LampModel;
 }
 
-/** The kinetic 888LIGHT's figure-8 at phase t (0..1): the outer axis swings side to side, the inner nods twice as fast. */
-export const figure8 = (t: number) => ({
-  yaw: 0.62 * Math.sin(2 * Math.PI * t),
-  pitch: 0.34 * Math.sin(4 * Math.PI * t),
-});
-/** One figure-8 takes this long, in seconds: slow, like the old signal lights. */
-export const FIGURE8_SECS = 14;
+/** The kinetic 888LIGHT's body: the studio render, front view, in greyscale, with its lens left for the sky. `top`/`bottom`: the lamp's extent in it. */
+const BODY = { w: 720, h: 900, lx: 359.7, ly: 390.9, lr: 143.8, top: 195, bottom: 786 };
+let body: HTMLImageElement | null = null;
+const bodyImage = () => {
+  if (!body) {
+    body = new Image();
+    body.decoding = 'async';
+    body.src = bodySrc;
+  }
+  return body.complete && body.naturalWidth ? body : null;
+};
 
 /**
  * The 888LIGHT lit with the sky. STILL: the head from the front, the frosted lens with a faint hairline bezel.
- * KINETIC: the same head in its two aluminium rings on a stem and base, turned to `pose` (radians).
+ * KINETIC: the studio render of the whole lamp, with the same lens lit in it.
  */
-export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8Array, pose = { yaw: 0, pitch: 0 }) {
+export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8Array) {
   if (!c) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = Math.round(c.clientWidth * dpr),
@@ -111,7 +116,7 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     c.height = H;
   }
   const ctx = c.getContext('2d')!;
-  const dark = look.room === 'dark';
+  const dark = look.room === 'dark' || look.lampModel === 'kinetic'; // the kinetic render is a dark studio shot
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -125,52 +130,88 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
 
   // The lamp, as large as fits between the stage's top label and its control bar (several rows on a phone).
   const kinetic = look.lampModel === 'kinetic';
+  const img = kinetic ? bodyImage() : null;
+  if (kinetic && !img) return; // the render is still loading
   const top = 64 * dpr,
     bottom = H - (W < 640 * dpr ? 170 : 76) * dpr;
-  // Kinetic: rings 1.36× the lens, then the stem and base below; about 4 lens radii tall in all.
-  const R = kinetic ? Math.max(8, Math.min(W * 0.22, (bottom - top) / 4.05)) : Math.max(8, Math.min(W * 0.32, (bottom - top) / 2 / 1.06)); // lens radius on screen
-  const cx = W / 2,
-    cy = kinetic ? top + R * 1.42 : top + (bottom - top) / 2;
-  const { yaw, pitch } = kinetic ? pose : { yaw: 0, pitch: 0 };
-  const sx = Math.cos(yaw),
-    sy = Math.cos(pitch);
+  let R: number, cx: number, cy: number;
+  // Kinetic: the render, scaled so the lamp fills the space; its lens sets where the light goes.
+  const kb = (bottom - top) / (BODY.bottom - BODY.top + 30);
+  const bx = W / 2 - (BODY.w * kb) / 2,
+    by = top + 15 * kb - BODY.top * kb;
+  if (kinetic) {
+    R = BODY.lr * kb;
+    cx = bx + BODY.lx * kb;
+    cy = by + BODY.ly * kb;
+  } else {
+    R = Math.max(8, Math.min(W * 0.32, (bottom - top) / 2 / 1.06)); // lens radius on screen
+    cx = W / 2;
+    cy = top + (bottom - top) / 2;
+  }
   const [ar, ag, ab] = avg(rgb);
   const lit = (a: number) => `rgba(${ar},${ag},${ab},${a})`;
 
-  // Light thrown onto the wall around the head: strongest when it faces you.
+  if (img) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, bx, by, BODY.w * kb, BODY.h * kb);
+    // The studio's wall and floor carry on to the stage's edges: the render's outer rows, columns and corners, stretched.
+    const iw = BODY.w * kb,
+      ih = BODY.h * kb,
+      x1 = bx + iw,
+      y1 = by + ih;
+    const ext = (sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => {
+      if (dw > 0 && dh > 0) ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    };
+    ext(0, 0, BODY.w, 1, bx, 0, iw, by + 1); // above
+    ext(0, BODY.h - 1, BODY.w, 1, bx, y1 - 1, iw, H - y1 + 1); // below
+    ext(0, 0, 1, BODY.h, 0, by, bx + 1, ih); // left
+    ext(BODY.w - 1, 0, 1, BODY.h, x1 - 1, by, W - x1 + 1, ih); // right
+    ext(0, 0, 1, 1, 0, 0, bx + 1, by + 1);
+    ext(BODY.w - 1, 0, 1, 1, x1 - 1, 0, W - x1 + 1, by + 1);
+    ext(0, BODY.h - 1, 1, 1, 0, y1 - 1, bx + 1, H - y1 + 1);
+    ext(BODY.w - 1, BODY.h - 1, 1, 1, x1 - 1, y1 - 1, W - x1 + 1, H - y1 + 1);
+    // The lens's light on the metal: the rings, stem and base take its colour, strongest near the head.
+    ctx.save();
+    ctx.globalCompositeOperation = 'color';
+    const tint = ctx.createRadialGradient(cx, cy, R, cx, cy, R * 3.2);
+    tint.addColorStop(0, lit(0.55));
+    tint.addColorStop(1, lit(0));
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'screen';
+    const near = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.6);
+    near.addColorStop(0, lit(0.16));
+    near.addColorStop(1, lit(0));
+    ctx.fillStyle = near;
+    ctx.fillRect(0, 0, W, H);
+    // …and a soft pool on the base.
+    const baseY = by + 830 * kb;
+    ctx.save();
+    ctx.translate(cx, baseY);
+    ctx.scale(1, 0.18);
+    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.2);
+    pool.addColorStop(0, lit(0.22));
+    pool.addColorStop(1, lit(0));
+    ctx.fillStyle = pool;
+    ctx.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 2.6);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // Light thrown onto the wall around the head.
   if (look.spill !== false) {
-    const face = kinetic ? 0.55 + 0.45 * sx * sy : 1;
-    const gx = cx + Math.sin(yaw) * R * 0.9,
-      gy = cy - Math.sin(pitch) * R * 0.9;
-    const glow = ctx.createRadialGradient(gx, gy, R * 0.8, gx, gy, R * 3.4);
-    glow.addColorStop(0, lit((dark ? 0.38 : 0.22) * face));
+    const glow = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 3.4);
+    glow.addColorStop(0, lit(kinetic ? 0.2 : dark ? 0.38 : 0.22));
     glow.addColorStop(1, lit(0));
+    ctx.save();
+    if (kinetic) ctx.globalCompositeOperation = 'screen'; // over the render: light adds, never covers the metal
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
-  if (kinetic) drawStand(ctx, cx, cy, R, yaw, dark, lit);
-
-  // The head turned away shows its casing: the back rim, offset by the turn.
-  if (kinetic) {
-    const depth = R * 0.42;
-    const ox = -Math.sin(yaw) * depth,
-      oy = Math.sin(pitch) * depth;
-    const steps = 10;
-    for (let k = steps; k >= 1; k--) {
-      const f = k / steps;
-      ctx.beginPath();
-      ctx.ellipse(cx + ox * f, cy + oy * f, R * Math.max(0.02, sx), R * Math.max(0.02, sy), 0, 0, Math.PI * 2);
-      ctx.fillStyle = dark ? `rgb(${46 + 30 * (1 - f)},${47 + 30 * (1 - f)},${51 + 30 * (1 - f)})` : `rgb(${150 + 40 * (1 - f)},${153 + 40 * (1 - f)},${158 + 40 * (1 - f)})`;
-      ctx.fill();
-    }
-  }
-
-  // The lens (squashed by the turn on the kinetic lamp).
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(Math.max(0.02, sx), Math.max(0.02, sy));
-  ctx.translate(-cx, -cy);
+  // The lens.
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, R, 0, Math.PI * 2);
@@ -249,91 +290,8 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  ctx.restore();
-  if (kinetic) drawFrontRing(ctx, cx, cy, R, yaw, dark);
 }
 
-const metal = (dark: boolean, a = 1) => (dark ? `rgba(92,94,99,${a})` : `rgba(160,163,168,${a})`);
-
-/** The kinetic 888LIGHT's base, stem and outer ring (fixed), and the back half of the inner ring that turns with the head. */
-function drawStand(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number, yaw: number, dark: boolean, lit: (a: number) => string) {
-  const ring = R * 1.36,
-    w = Math.max(1.5, R * 0.07);
-  const stemTop = cy + ring,
-    baseY = cy + R * 2.36;
-  // Base: a low disc with the lens's light on it.
-  const bw = R * 0.82,
-    bh = R * 0.13,
-    bt = R * 0.06;
-  ctx.fillStyle = dark ? '#1a1b1e' : '#8e9196';
-  ctx.beginPath();
-  ctx.ellipse(cx, baseY + bt, bw, bh, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(cx - bw, baseY, bw * 2, bt);
-  const top = ctx.createLinearGradient(cx - bw, 0, cx + bw, 0);
-  top.addColorStop(0, dark ? '#2c2d31' : '#a9acb0');
-  top.addColorStop(0.5, dark ? '#55585d' : '#c9ccd0');
-  top.addColorStop(1, dark ? '#2c2d31' : '#a9acb0');
-  ctx.fillStyle = top;
-  ctx.beginPath();
-  ctx.ellipse(cx, baseY, bw, bh, 0, 0, Math.PI * 2);
-  ctx.fill();
-  const pool = ctx.createRadialGradient(cx, baseY, 0, cx, baseY, bw);
-  pool.addColorStop(0, lit(dark ? 0.28 : 0.14));
-  pool.addColorStop(1, lit(0));
-  ctx.fillStyle = pool;
-  ctx.beginPath();
-  ctx.ellipse(cx, baseY, bw, bh, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Stem: two flat bars from the ring down to the base.
-  const sw = R * 0.07;
-  const stem = ctx.createLinearGradient(cx - sw * 2, 0, cx + sw * 2, 0);
-  stem.addColorStop(0, metal(dark));
-  stem.addColorStop(0.5, dark ? '#8a8d93' : '#d4d6d9');
-  stem.addColorStop(1, metal(dark));
-  ctx.fillStyle = stem;
-  ctx.fillRect(cx - sw * 1.6, stemTop - w, sw, baseY - stemTop + w);
-  ctx.fillRect(cx + sw * 0.6, stemTop - w, sw, baseY - stemTop + w);
-  // Outer ring, fixed to the stem.
-  ctx.lineWidth = w;
-  ctx.strokeStyle = metal(dark);
-  ctx.beginPath();
-  ctx.arc(cx, cy, ring, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.lineWidth = Math.max(1, w * 0.3);
-  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.55)';
-  ctx.beginPath();
-  ctx.arc(cx, cy, ring - w * 0.3, Math.PI * 1.05, Math.PI * 1.7);
-  ctx.stroke();
-  // Pivots, top and bottom.
-  ctx.fillStyle = dark ? '#a3a6ab' : '#e2e4e6';
-  for (const y of [cy - ring, cy + ring]) {
-    ctx.beginPath();
-    ctx.arc(cx, y, w * 0.55, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Inner ring: it turns with the head about the upright axis; its back half sits behind the head.
-  innerRing(ctx, cx, cy, R, yaw, dark, true);
-}
-
-function innerRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number, yaw: number, dark: boolean, back: boolean) {
-  const r = R * 1.18,
-    w = Math.max(1.2, R * 0.05);
-  const rx = r * Math.max(0.03, Math.abs(Math.cos(yaw)));
-  ctx.lineWidth = w;
-  ctx.strokeStyle = back ? (dark ? 'rgba(62,64,68,1)' : 'rgba(140,143,148,1)') : metal(dark);
-  ctx.beginPath();
-  // Back half: the side turned away (left when the ring turns right).
-  const s = Math.sin(yaw) >= 0;
-  if (back) ctx.ellipse(cx, cy, rx, r, 0, s ? Math.PI / 2 : -Math.PI / 2, s ? (Math.PI * 3) / 2 : Math.PI / 2);
-  else ctx.ellipse(cx, cy, rx, r, 0, s ? -Math.PI / 2 : Math.PI / 2, s ? Math.PI / 2 : (Math.PI * 3) / 2);
-  ctx.stroke();
-}
-
-/** The front half of the inner ring, over the head. */
-function drawFrontRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number, yaw: number, dark: boolean) {
-  innerRing(ctx, cx, cy, R, yaw, dark, false);
-}
 
 /** The lamp's head from the front: the frosted lens with a faint hairline bezel. It shows the live sky. */
 export function LampIcon({ lens }: { lens: React.RefObject<SVGSVGElement | null> }) {
@@ -724,7 +682,7 @@ export function LampCard({ link, model, onModel, onExit }: { link: LampLink; mod
         ))}
       </div>
       <p className="lamp-card-spec">
-        {model === 'kinetic' ? 'The same head in two aluminium rings, tracing a slow figure-8 · 16-LED ring + 7-LED Jewel · Ø4 in frosted lens' : 'The head on its own · 16-LED ring + 7-LED Jewel · Ø4 in frosted lens · 450 mA'}
+        {model === 'kinetic' ? 'The same head in two aluminium rings, two axes of slow motion · 16-LED ring + 7-LED Jewel · Ø4 in frosted lens' : 'The head on its own · 16-LED ring + 7-LED Jewel · Ø4 in frosted lens · 450 mA'}
       </p>
 
       {model === 'kinetic' ? (
