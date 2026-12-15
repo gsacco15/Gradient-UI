@@ -12,6 +12,14 @@ import stillSkyFront from './store/888light-head_front_skyspace.webp';
 import stillRedFront from './store/888light-head_front_red.webp';
 import kinRedFront from './store/888light_front_red.webp';
 import kinSkyFront from './store/888light_front_skyspace.webp';
+import aquaAquaFront from './store/tide_aqua_front.webp';
+import aquaAquaSide from './store/tide_aqua_side.webp';
+import aquaRubyFront from './store/tide_ruby_front.webp';
+import aquaRubySide from './store/tide_ruby_side.webp';
+import aquaOliveFront from './store/tide_olive_front.webp';
+import aquaOliveSide from './store/tide_olive_side.webp';
+import aquaClearFront from './store/tide_clear_front.webp';
+import aquaClearSide from './store/tide_clear_side.webp';
 import aquaAqua from './store/tide_aqua.webp';
 import aquaRuby from './store/tide_ruby.webp';
 import aquaOlive from './store/tide_olive.webp';
@@ -23,6 +31,7 @@ interface Look {
   swatch: string; // CSS background for the swatch dot
   src: string; // three-quarter view
   front?: string; // straight-on view, where there's a render of it
+  side?: string; // side view
 }
 
 interface Product {
@@ -34,6 +43,7 @@ interface Product {
   price: string | null; // null: on request
   looks: Look[];
   lab?: boolean; // its light can be composed in the Atmos Lab
+  thumbFront?: boolean; // small cards use the straight-on view
 }
 
 export const PRODUCTS: Product[] = [
@@ -44,6 +54,7 @@ export const PRODUCTS: Product[] = [
     kind: 'Light sculpture',
     desc: 'A stationary interpretation of 888LIGHT, stripped to its optical essence. Two concentric illumination zones create evolving gradients, atmospheric compositions and expressive light sequences. An exploration of movement through light alone.',
     price: '$280',
+    thumbFront: true,
     lab: true,
     looks: [
       { name: 'Skyspace', swatch: 'linear-gradient(135deg, #2a12ff, #c21fd0)', src: stillSky, front: stillSkyFront },
@@ -58,6 +69,7 @@ export const PRODUCTS: Product[] = [
     kind: 'Kinetic light sculpture',
     desc: 'A kinetic light sculpture inspired by the original Mars 888 oscillating signal. Two mechanical axes and concentric illumination zones create expressive movements, evolving colors and atmospheric compositions. An object with its own personality.',
     price: '$680',
+    thumbFront: true,
     lab: true,
     looks: [
       { name: 'Mars red', swatch: '#e0160e', src: kinRed, front: kinRedFront },
@@ -75,10 +87,10 @@ export const PRODUCTS: Product[] = [
     desc: 'A monumental sculpture carved from a single block of transparent tinted material. Its sculpted grooves and polished surfaces capture, distort and transmit light, evoking the depth and fluidity of water within a solid form.',
     price: null,
     looks: [
-      { name: 'Aqua', swatch: '#85ced1', src: aquaAqua },
-      { name: 'Ruby', swatch: '#c4161c', src: aquaRuby },
-      { name: 'Olive', swatch: '#a7a43c', src: aquaOlive },
-      { name: 'Clear', swatch: '#e6ecec', src: aquaClear },
+      { name: 'Aqua', swatch: '#85ced1', src: aquaAqua, front: aquaAquaFront, side: aquaAquaSide },
+      { name: 'Ruby', swatch: '#c4161c', src: aquaRuby, front: aquaRubyFront, side: aquaRubySide },
+      { name: 'Olive', swatch: '#a7a43c', src: aquaOlive, front: aquaOliveFront, side: aquaOliveSide },
+      { name: 'Clear', swatch: '#e6ecec', src: aquaClear, front: aquaClearFront, side: aquaClearSide },
     ],
   },
 ];
@@ -104,22 +116,27 @@ export function S8Mark({ className }: { className?: string }) {
 /** The object's render. On the big view: colour swatches, and an Angle / Front switch where there's a front render. */
 function ProductArt({ p, swatches = false }: { p: Product; swatches?: boolean }) {
   const [i, setI] = useState(0);
-  const [front, setFront] = useState(false);
+  const [view, setView] = useState<'angle' | 'front' | 'side'>('angle');
   const look = p.looks[i];
-  // Small cards: the straight-on view reads best at thumbnail size.
-  const src = swatches ? (front && look.front) || look.src : (look.front ?? look.src);
-  const view = src === look.front ? 'front' : 'three-quarter';
+  const views = (
+    [
+      ['angle', 'Angle', look.src],
+      ['front', 'Front', look.front],
+      ['side', 'Side', look.side],
+    ] as const
+  ).filter(([, , src]) => src);
+  // Small cards: the lamps read best straight on at thumbnail size.
+  const shown = swatches ? (views.find(([v]) => v === view) ?? views[0]) : views.find(([v]) => v === (p.thumbFront ? 'front' : 'angle')) ?? views[0];
   return (
     <>
-      <img src={src} alt={`${p.name} in ${look.name.toLowerCase()}, ${view} view`} loading="lazy" width={1200} height={1500} />
-      {swatches && look.front && (
+      <img src={shown[2]} alt={`${p.name} in ${look.name.toLowerCase()}, ${shown[0] === 'angle' ? 'three-quarter' : shown[0]} view`} loading="lazy" width={1200} height={1500} />
+      {swatches && views.length > 1 && (
         <div className="s8-views" role="group" aria-label="View">
-          <button type="button" className={!front ? 'on' : ''} aria-pressed={!front} onClick={() => setFront(false)}>
-            Angle
-          </button>
-          <button type="button" className={front ? 'on' : ''} aria-pressed={front} onClick={() => setFront(true)}>
-            Front
-          </button>
+          {views.map(([v, label]) => (
+            <button key={v} type="button" className={shown[0] === v ? 'on' : ''} aria-pressed={shown[0] === v} onClick={() => setView(v)}>
+              {label}
+            </button>
+          ))}
         </div>
       )}
       {swatches && p.looks.length > 1 && (
