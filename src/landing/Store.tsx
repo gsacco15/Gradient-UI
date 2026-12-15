@@ -13,9 +13,6 @@ import aquaRuby from './store/tide_ruby.webp';
 import aquaOlive from './store/tide_olive.webp';
 import aquaClear from './store/tide_clear.webp';
 
-/** Where Enquire / Pre-order buttons write to. Empty until there's a studio address: the buttons then say so. */
-export const STORE_CONTACT = '';
-
 /** One render per colour. Real photos replace these later: same 4:5 crop, same names. */
 interface Look {
   name: string;
@@ -30,7 +27,6 @@ interface Product {
   kind: string;
   desc: string;
   price: string | null; // null: on request
-  cta: string;
   looks: Look[];
   lab?: boolean; // its light can be composed in the Atmos Lab
 }
@@ -43,7 +39,6 @@ export const PRODUCTS: Product[] = [
     kind: 'Light sculpture',
     desc: 'A stationary interpretation of 888LIGHT, stripped to its optical essence. Two concentric illumination zones create evolving gradients, atmospheric compositions and expressive light sequences. An exploration of movement through light alone.',
     price: '$280',
-    cta: 'Pre-order',
     lab: true,
     looks: [
       { name: 'Skyspace', swatch: 'linear-gradient(135deg, #2a12ff, #c21fd0)', src: stillSky },
@@ -58,7 +53,6 @@ export const PRODUCTS: Product[] = [
     kind: 'Kinetic light sculpture',
     desc: 'A kinetic light sculpture inspired by the original Mars 888 oscillating signal. Two mechanical axes and concentric illumination zones create expressive movements, evolving colors and atmospheric compositions. An object with its own personality.',
     price: '$680',
-    cta: 'Pre-order',
     lab: true,
     looks: [
       { name: 'Mars red', swatch: '#e0160e', src: kinRed },
@@ -74,7 +68,6 @@ export const PRODUCTS: Product[] = [
     kind: 'Commissioned sculpture',
     desc: 'A monumental sculpture carved from a single block of transparent tinted material. Its sculpted grooves and polished surfaces capture, distort and transmit light, evoking the depth and fluidity of water within a solid form.',
     price: null,
-    cta: 'Commission',
     looks: [
       { name: 'Aqua', swatch: '#85ced1', src: aquaAqua },
       { name: 'Ruby', swatch: '#c4161c', src: aquaRuby },
@@ -131,18 +124,65 @@ function ProductArt({ p, swatches = false }: { p: Product; swatches?: boolean })
 
 const price = (p: Product) => p.price ?? 'On request';
 
-function Cta({ p, small = false }: { p: Product; small?: boolean }) {
-  if (!STORE_CONTACT)
+/** Join the waitlist / enquire about a commission. Posts to /api/store, which saves it and emails the studio. */
+function Cta({ p }: { p: Product }) {
+  const commission = p.price === null;
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
+  const [err, setErr] = useState('');
+  if (state === 'done')
     return (
-      <span className={`s8-soon ${small ? 'small' : ''}`} title="Enquiries open soon">
-        {p.price ? 'Pre-orders open soon' : 'Enquiries open soon'}
-      </span>
+      <p className="s8-done" role="status">
+        {commission ? "Thank you. We'll be in touch about AQUA." : `You're on the ${p.name} list. We'll write when pre-orders open.`}
+      </p>
     );
-  const subject = encodeURIComponent(`${p.cta}: ${p.name}`);
+  if (!open)
+    return (
+      <button type="button" className="s8-btn" onClick={() => setOpen(true)}>
+        {commission ? 'Enquire' : 'Join waitlist'}
+      </button>
+    );
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setState('sending');
+    setErr('');
+    try {
+      const res = await fetch('/api/store', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ product: p.id, email: f.get('email'), name: f.get('name'), message: f.get('message'), website: f.get('website') }),
+      });
+      const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !out.ok) throw new Error(out.error || "Couldn't send that just now. Please try again.");
+      setState('done');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setState('error');
+    }
+  };
   return (
-    <a className={`s8-btn ${small ? 'small' : ''}`} href={`mailto:${STORE_CONTACT}?subject=${subject}`}>
-      {p.cta}
-    </a>
+    <form className="s8-form" onSubmit={submit}>
+      {commission && <input name="name" type="text" placeholder="Name" maxLength={80} autoComplete="name" aria-label="Name" />}
+      <div className="s8-form-row">
+        <input name="email" type="email" required placeholder="Email" maxLength={254} autoComplete="email" aria-label="Email" autoFocus />
+        {!commission && (
+          <button className="s8-btn" type="submit" disabled={state === 'sending'}>
+            {state === 'sending' ? 'Sending…' : 'Join'}
+          </button>
+        )}
+      </div>
+      {commission && (
+        <>
+          <textarea name="message" rows={3} maxLength={2000} placeholder="Tell us about the space, scale and colour you have in mind" aria-label="Message" />
+          <button className="s8-btn" type="submit" disabled={state === 'sending'}>
+            {state === 'sending' ? 'Sending…' : 'Send enquiry'}
+          </button>
+        </>
+      )}
+      <input className="s8-hp" name="website" type="text" tabIndex={-1} autoComplete="off" aria-hidden />
+      {err && <p className="s8-err" role="alert">{err}</p>}
+    </form>
   );
 }
 

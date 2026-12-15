@@ -486,7 +486,6 @@
 .s8-buy { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 10px; }
 .s8-btn { display: inline-flex; align-items: center; border-radius: 999px; padding: 12px 22px; background: var(--s8-carbon); color: var(--s8-chalk); font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.14em; text-transform: uppercase; transition: transform 0.15s; }
 .s8-btn:hover { transform: translateY(-1px); }
-.s8-soon { display: inline-flex; border-radius: 999px; padding: 11px 18px; border: 1px solid var(--l-line); color: var(--l-sub); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; }
 .s8-lablink { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: #2445e0; }
 .s8-lablink:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) {
@@ -498,3 +497,15 @@
 .s8-swatches button { width: 16px; height: 16px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: 0 0 0 1px rgba(244, 243, 240, 0.25); transition: box-shadow 0.15s, transform 0.15s; }
 .s8-swatches button:hover { transform: scale(1.12); }
 .s8-swatches button.on { box-shadow: 0 0 0 2px #141416, 0 0 0 3.5px #f4f3f0; }
+.s8-btn { border: 0; cursor: pointer; }
+.s8-btn:disabled { opacity: 0.6; cursor: default; transform: none; }
+.s8-form { flex: 1 1 100%; display: flex; flex-direction: column; gap: 10px; max-width: 440px; }
+.s8-form-row { display: flex; gap: 8px; }
+.s8-form input, .s8-form textarea { flex: 1; min-width: 0; font: inherit; font-size: 15px; font-weight: 300; color: var(--l-ink); background: transparent; border: 1px solid var(--l-line); border-radius: 999px; padding: 11px 18px; outline: none; transition: border-color 0.15s; }
+.s8-form textarea { border-radius: 18px; resize: vertical; min-height: 84px; }
+.s8-form input:focus, .s8-form textarea:focus { border-color: var(--s8-carbon); }
+.s8-form > .s8-btn { align-self: flex-start; }
+.s8-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+.s8-err { margin: 0; font-size: 13.5px; color: var(--s8-mars); }
+.s8-done { margin: 0; font-size: 15px; font-weight: 300; color: var(--l-ink); display: flex; align-items: center; gap: 10px; }
+.s8-done::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--s8-mars); flex: 0 0 auto; }
