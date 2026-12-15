@@ -10,10 +10,19 @@ const NOTIFY = process.env.STORE_NOTIFY_EMAIL;
 // Without a verified domain Resend only sends from its test address, to the Resend account's own email.
 const FROM = process.env.STORE_FROM_EMAIL || 'STUDIO 888 <onboarding@resend.dev>';
 
-const PRODUCTS: Record<string, { name: string; kind: 'waitlist' | 'commission' }> = {
-  '888light-still': { name: '888LIGHT STILL', kind: 'waitlist' },
-  '888light': { name: '888LIGHT', kind: 'waitlist' },
-  aqua: { name: 'AQUA', kind: 'commission' },
+const SITE = (process.env.SITE_URL || 'https://gradient-ui.vercel.app').replace(/\/$/, '');
+const SUPABASE_TABLE = 'https://supabase.com/dashboard/project/wkvpjuwcxdhnimxogxtt/editor';
+
+interface Item {
+  name: string;
+  kind: 'waitlist' | 'commission';
+  tag: string;
+  price: string;
+}
+const PRODUCTS: Record<string, Item> = {
+  '888light-still': { name: '888LIGHT STILL', kind: 'waitlist', tag: 'Light in stillness.', price: '$280' },
+  '888light': { name: '888LIGHT', kind: 'waitlist', tag: 'Light in motion.', price: '$680' },
+  aqua: { name: 'AQUA', kind: 'commission', tag: 'Light through matter.', price: 'On request' },
 };
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -76,29 +85,12 @@ export async function POST(request: Request): Promise<Response> {
 
   let emailed = false;
   if (RESEND_KEY && NOTIFY) {
-    const what = product.kind === 'commission' ? 'Commission enquiry' : 'Waitlist';
-    const rows = [
-      ['Object', product.name],
-      ['Email', email],
-      name && ['Name', name],
-      message && ['Message', message],
-    ].filter(Boolean) as [string, string][];
+    const mail = notification({ id, item: product, email, name, message });
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { authorization: `Bearer ${RESEND_KEY}`, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          from: FROM,
-          to: [NOTIFY],
-          reply_to: email,
-          subject: `${what}: ${product.name}${name ? ` · ${name}` : ''}`,
-          text: rows.map(([k, v]) => `${k}: ${v}`).join('\n') + '\n\nReply to this email to answer them directly.',
-          html:
-            `<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;color:#141416;font-size:15px;line-height:1.5">` +
-            `<p style="letter-spacing:.2em;font-size:12px;color:#6f7378;margin:0 0 12px">STUDIO 888 · ${esc(what.toUpperCase())}</p>` +
-            rows.map(([k, v]) => `<p style="margin:0 0 8px"><b>${esc(k)}</b><br>${esc(v).replace(/\n/g, '<br>')}</p>`).join('') +
-            `<p style="color:#6f7378;font-size:13px;margin-top:16px">Reply to this email to answer them directly.</p></div>`,
-        }),
+        body: JSON.stringify({ from: FROM, to: [NOTIFY], reply_to: email, ...mail }),
       });
       emailed = res.ok;
       if (!res.ok) console.error('resend failed', res.status, await res.text());
@@ -109,4 +101,76 @@ export async function POST(request: Request): Promise<Response> {
 
   if (!saved && !emailed) return json({ error: "Couldn't send that just now. Please try again in a moment." }, 503);
   return json({ ok: true });
+}
+
+/** The studio's notification email: STUDIO 888 header, the object, who asked, and a reply button. */
+export function notification(r: { id: string; item: Item; email: string; name: string; message: string }) {
+  const { id, item, email, name, message } = r;
+  const commission = item.kind === 'commission';
+  const what = commission ? 'Commission enquiry' : 'Waitlist';
+  const subject = `${what}: ${item.name}${name ? ` · ${name}` : ''}`;
+  const reply = `mailto:${email}?subject=${encodeURIComponent(`${item.name} · STUDIO 888`)}`;
+  const store = `${SITE}/store#${id}`;
+  const mono = `'SFMono-Regular',Menlo,Consolas,monospace`;
+  const sans = `-apple-system,'Helvetica Neue',Helvetica,Arial,sans-serif`;
+  const label = (t: string) => `<div style="font-family:${mono};font-size:10px;letter-spacing:2px;color:#8a8d92;text-transform:uppercase;margin:0 0 4px">${esc(t)}</div>`;
+  const field = (k: string, v: string) => `<tr><td style="padding:0 0 16px">${label(k)}<div style="font-family:${sans};font-size:15px;line-height:1.5;color:#141416">${v}</div></td></tr>`;
+
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0;background:#f4f3f0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f3f0"><tr><td align="center" style="padding:28px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;border-radius:20px;overflow:hidden;background:#fbfaf7;border:1px solid #e3e1db">
+  <tr><td style="background:#141416;padding:22px 26px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td style="vertical-align:middle"><img src="${SITE}/email/s8-mark.png" width="22" height="22" alt="" style="display:inline-block;vertical-align:middle;border:0">
+        <span style="font-family:${sans};font-weight:300;font-size:14px;letter-spacing:4px;color:#f4f3f0;vertical-align:middle;padding-left:10px;white-space:nowrap">STUDIO&nbsp;888</span></td>
+      <td align="right" style="vertical-align:middle;font-family:${mono};font-size:10px;letter-spacing:2px;color:#a7abb0;text-transform:uppercase">
+        <span style="white-space:nowrap"><span style="color:#d70d18">&#9679;</span>&nbsp; ${commission ? 'Enquiry' : 'Waitlist'}</span></td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:26px 26px 6px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td width="96" style="vertical-align:top"><a href="${store}"><img src="${SITE}/email/${id}.jpg" width="96" height="120" alt="${esc(item.name)}" style="display:block;border:0;border-radius:12px;background:#141416"></a></td>
+      <td style="vertical-align:middle;padding-left:20px">
+        ${label(commission ? 'New enquiry for' : 'New sign-up for')}
+        <div style="font-family:${sans};font-weight:300;font-size:24px;letter-spacing:4px;color:#141416;line-height:1.2">${esc(item.name)}</div>
+        <div style="font-family:${sans};font-style:italic;font-weight:300;font-size:15px;color:#6f7378;padding-top:4px">${esc(item.tag)}</div>
+        <div style="font-family:${mono};font-size:12px;letter-spacing:1px;color:#141416;padding-top:8px">${esc(item.price)}</div>
+      </td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:20px 26px 0"><div style="border-top:1px solid #e3e1db;font-size:0;line-height:0">&nbsp;</div></td></tr>
+  <tr><td style="padding:20px 26px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    ${name ? field('Name', esc(name)) : ''}
+    ${field('Email', `<a href="mailto:${esc(email)}" style="color:#141416">${esc(email)}</a>`)}
+    ${message ? field('Message', esc(message).replace(/\n/g, '<br>')) : ''}
+  </table></td></tr>
+  <tr><td style="padding:4px 26px 28px">
+    <a href="${reply}" style="display:inline-block;background:#141416;color:#f4f3f0;text-decoration:none;font-family:${mono};font-size:11px;letter-spacing:2px;text-transform:uppercase;padding:13px 22px;border-radius:999px">Reply to ${esc(name || 'them')}</a>
+    &nbsp;
+    <a href="${store}" style="display:inline-block;color:#141416;text-decoration:none;font-family:${mono};font-size:11px;letter-spacing:2px;text-transform:uppercase;padding:12px 20px;border-radius:999px;border:1px solid #d6d3cb">View in store</a>
+  </td></tr>
+  <tr><td style="background:#f4f3f0;border-top:1px solid #e3e1db;padding:16px 26px;font-family:${mono};font-size:10px;letter-spacing:1.5px;color:#8a8d92;text-transform:uppercase">
+    <a href="${SITE}" style="color:#6f7378;text-decoration:none;white-space:nowrap">STUDIO 888 &times; Atmos</a>
+    &nbsp;&middot;&nbsp; <a href="${SITE}/store" style="color:#6f7378;text-decoration:none">Store</a>
+    &nbsp;&middot;&nbsp; <a href="${SUPABASE_TABLE}" style="color:#6f7378;text-decoration:none;white-space:nowrap">All requests</a>
+  </td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+
+  const text = [
+    `STUDIO 888 · ${what.toUpperCase()}`,
+    '',
+    `${item.name} (${item.price})`,
+    name ? `Name: ${name}` : null,
+    `Email: ${email}`,
+    message ? `Message:\n${message}` : null,
+    '',
+    'Reply to this email to answer them directly.',
+    `Store: ${store}`,
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+  return { subject, html, text };
 }
