@@ -2,7 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { createRoot } from 'react-dom/client';
 import { AuthDialog } from './components/AuthDialog';
-import Landing, { CommunityPage, NotFoundPage, PrivacyPage } from './landing/Landing';
+import Landing, { CommunityPage, NotFoundPage, PrivacyPage, StorePage } from './landing/Landing';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 // The studio and the Lab load their own code only when opened, so the home page stays light.
@@ -24,7 +24,8 @@ function Root() {
   if (/^\/led\/?$/.test(path)) page = <LedLab />;
   if (/^\/community\/?$/.test(path)) page = <CommunityPage />;
   if (/^\/privacy\/?$/.test(path)) page = <PrivacyPage />;
-  const known = path === '/' || studio || !!share || /^\/(led|community|privacy)\/?$/.test(path);
+  if (/^\/store\/?$/.test(path)) page = <StorePage />;
+  const known = path === '/' || studio || !!share || /^\/(led|community|privacy|store)\/?$/.test(path);
   if (!known) page = <NotFoundPage />;
   if (studio) {
     page = <App />;

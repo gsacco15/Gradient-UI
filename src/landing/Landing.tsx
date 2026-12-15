@@ -1,5 +1,6 @@
 // Landing page: a live sky, what Atmos does, the community wall, and a way in.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StoreBand, StoreList } from './Store';
 import { ALL_PRESETS } from '../data/collections';
 import { useOnScreen, usePointer, useRenderLoop } from '../render/loop';
 import { Thumb } from '../components/Thumb';
@@ -83,6 +84,7 @@ function LandingNav({ bare = false }: { bare?: boolean }) {
             </a>
             <a {...linkTo('/community')}>Community</a>
             <a {...linkTo('/led')}>Lab</a>
+            <a {...linkTo('/store')}>Store</a>
           </>
         )}
       </div>
@@ -117,6 +119,7 @@ function Home() {
       <LandingNav />
 
       <Hero sky={sky} />
+      <StoreBand />
       <HowItWorks />
       <LabSection g={sky.sky.g} />
       <CommunityWall limit={8} />
@@ -807,6 +810,23 @@ export function CommunityPage() {
   );
 }
 
+/** STUDIO 888 objects: the lights and commissions. */
+export function StorePage() {
+  useEffect(() => {
+    document.title = 'Store · STUDIO 888 × Atmos';
+    return () => {
+      document.title = 'Atmos — gradients drawn from the sky';
+    };
+  }, []);
+  return (
+    <div className="landing">
+      <LandingNav />
+      <StoreList />
+      <SiteFooter />
+    </div>
+  );
+}
+
 /** The footer on every public page. */
 export function SiteFooter() {
   return (
@@ -815,6 +835,7 @@ export function SiteFooter() {
       <span className="l-foot-links">
         <a {...linkTo('/community')}>COMMUNITY</a>
         <a {...linkTo('/led')}>ATMOS [ LAB ]</a>
+        <a {...linkTo('/store')}>STORE</a>
         <a {...linkTo('/privacy')}>PRIVACY</a>
       </span>
     </footer>
