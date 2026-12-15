@@ -201,6 +201,17 @@ export default function LedLab() {
   const engine = useLedEngine(g, layout, s, engineLook, serial.send, lampMode);
   const [stillNote, setStillNote] = useState<string | null>(null);
   const lamp = useLampLink(engine.lampScene, src.name, invite);
+  // Switching lamp model or device: a quick fade instead of a hard cut.
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    engine.canvas.current?.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look.lampModel, device]);
   // Live: every change to the sky or its output follows to the lamp, a beat after you stop moving.
   useEffect(() => {
     if (!lampMode || kinetic || !lamp.linked()) return;

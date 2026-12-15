@@ -134,21 +134,16 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   if (kinetic && !img) return; // the render is still loading
   const top = 64 * dpr,
     bottom = H - (W < 640 * dpr ? 170 : 76) * dpr;
-  let R: number, cx: number, cy: number;
-  // Kinetic: the render, scaled so the lamp fills the space; its lens sets where the light goes.
-  // Close up: the lamp fills the stage top to bottom (its base may sit behind the control bar), as wide as the stage allows.
-  const kb = Math.min((H - top - 14 * dpr) / (BODY.bottom - BODY.top), (W * 0.86) / (BODY.lr * 2 * 1.36));
-  const bx = W / 2 - (BODY.w * kb) / 2,
-    by = top - BODY.top * kb;
-  if (kinetic) {
-    R = BODY.lr * kb;
-    cx = bx + BODY.lx * kb;
-    cy = by + BODY.ly * kb;
-  } else {
-    R = Math.max(8, Math.min(W * 0.32, (bottom - top) / 2 / 1.06)); // lens radius on screen
-    cx = W / 2;
+  // Both models put the lens in the same place: centred between the top label and the control bar, the STILL's size.
+  // The kinetic one only shrinks if its rings (1.36× the lens) would run off the stage.
+  const cx = W / 2,
     cy = top + (bottom - top) / 2;
-  }
+  // One size for both, so switching never jumps: small enough for the kinetic rings (1.36× the lens) to fit on the stage.
+  const R = Math.max(8, Math.min(W * 0.32, (bottom - top) / 2 / 1.4, (W * 0.46) / 1.36));
+  // Kinetic: the render, scaled and placed so its lens lands exactly there.
+  const kb = R / BODY.lr;
+  const bx = cx - BODY.lx * kb,
+    by = cy - BODY.ly * kb;
   const [ar, ag, ab] = avg(rgb);
   const lit = (a: number) => `rgba(${ar},${ag},${ab},${a})`;
 
@@ -183,7 +178,7 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.arc(cx, cy, R * 1.4, 0, Math.PI * 2);
     ctx.fill();
     // …and a soft pool on the base.
-    const baseY = by + 830 * kb;
+    const baseY = by + 745 * kb; // the base's top, in the render
     ctx.save();
     ctx.translate(cx, baseY);
     ctx.scale(1, 0.18);
