@@ -490,5 +490,9 @@
 @media (max-width: 900px) {
   .s8-item { grid-template-columns: 1fr; }
   .s8-item.flip .s8-item-art { order: 0; }
-  .s8-item-art { aspect-ratio: 1; }
+  .s8-item-art { aspect-ratio: 4 / 5; }
 }
+.s8-swatches { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 8px; padding: 7px; border-radius: 999px; background: rgba(20, 20, 22, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.s8-swatches button { width: 16px; height: 16px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: 0 0 0 1px rgba(244, 243, 240, 0.25); transition: box-shadow 0.15s, transform 0.15s; }
+.s8-swatches button:hover { transform: scale(1.12); }
+.s8-swatches button.on { box-shadow: 0 0 0 2px #141416, 0 0 0 3.5px #f4f3f0; }

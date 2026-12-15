@@ -1,12 +1,27 @@
 // STUDIO 888 objects on Atmos: a short band on the home page and the /store page.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { linkTo } from '../router';
-import kinetic from './store/888light.webp';
+import stillSky from './store/888light-head_skyspace.webp';
+import stillRed from './store/888light-head_red.webp';
+import stillViolet from './store/888light-head_violet.webp';
+import kinRed from './store/888light_red.webp';
+import kinMagenta from './store/888light_magenta.webp';
+import kinAmber from './store/888light_amber.webp';
+import kinIce from './store/888light_ice.webp';
+import aquaAqua from './store/tide_aqua.webp';
+import aquaRuby from './store/tide_ruby.webp';
+import aquaOlive from './store/tide_olive.webp';
+import aquaClear from './store/tide_clear.webp';
 
 /** Where Enquire / Pre-order buttons write to. Empty until there's a studio address: the buttons then say so. */
 export const STORE_CONTACT = '';
 
-type Art = 'kinetic' | 'still' | 'aqua';
+/** One render per colour. Real photos replace these later: same 4:5 crop, same names. */
+interface Look {
+  name: string;
+  swatch: string; // CSS background for the swatch dot
+  src: string;
+}
 
 interface Product {
   id: string;
@@ -16,32 +31,41 @@ interface Product {
   desc: string;
   price: string | null; // null: on request
   cta: string;
-  art: Art;
+  looks: Look[];
   lab?: boolean; // its light can be composed in the Atmos Lab
 }
 
 export const PRODUCTS: Product[] = [
-  {
-    id: '888light',
-    name: '888LIGHT',
-    tag: 'Light in motion.',
-    kind: 'Kinetic light sculpture',
-    desc: 'A kinetic light sculpture inspired by the original Mars 888 oscillating signal. Two mechanical axes and concentric illumination zones create expressive movements, evolving colors and atmospheric compositions. An object with its own personality.',
-    price: null,
-    cta: 'Enquire',
-    art: 'kinetic',
-    lab: true,
-  },
   {
     id: '888light-still',
     name: '888LIGHT STILL',
     tag: 'Light in stillness.',
     kind: 'Light sculpture',
     desc: 'A stationary interpretation of 888LIGHT, stripped to its optical essence. Two concentric illumination zones create evolving gradients, atmospheric compositions and expressive light sequences. An exploration of movement through light alone.',
-    price: '$1,200', // placeholder until the real price is set
+    price: '$280',
     cta: 'Pre-order',
-    art: 'still',
     lab: true,
+    looks: [
+      { name: 'Skyspace', swatch: 'linear-gradient(135deg, #2a12ff, #c21fd0)', src: stillSky },
+      { name: 'Mars red', swatch: '#e0160e', src: stillRed },
+      { name: 'Violet', swatch: '#8e2bd9', src: stillViolet },
+    ],
+  },
+  {
+    id: '888light',
+    name: '888LIGHT',
+    tag: 'Light in motion.',
+    kind: 'Kinetic light sculpture',
+    desc: 'A kinetic light sculpture inspired by the original Mars 888 oscillating signal. Two mechanical axes and concentric illumination zones create expressive movements, evolving colors and atmospheric compositions. An object with its own personality.',
+    price: '$680',
+    cta: 'Pre-order',
+    lab: true,
+    looks: [
+      { name: 'Mars red', swatch: '#e0160e', src: kinRed },
+      { name: 'Magenta', swatch: '#d02a9a', src: kinMagenta },
+      { name: 'Amber', swatch: '#f2a23a', src: kinAmber },
+      { name: 'Ice', swatch: '#a9d4ff', src: kinIce },
+    ],
   },
   {
     id: 'aqua',
@@ -51,7 +75,12 @@ export const PRODUCTS: Product[] = [
     desc: 'A monumental sculpture carved from a single block of transparent tinted material. Its sculpted grooves and polished surfaces capture, distort and transmit light, evoking the depth and fluidity of water within a solid form.',
     price: null,
     cta: 'Commission',
-    art: 'aqua',
+    looks: [
+      { name: 'Aqua', swatch: '#85ced1', src: aquaAqua },
+      { name: 'Ruby', swatch: '#c4161c', src: aquaRuby },
+      { name: 'Olive', swatch: '#a7a43c', src: aquaOlive },
+      { name: 'Clear', swatch: '#e6ecec', src: aquaClear },
+    ],
   },
 ];
 
@@ -73,13 +102,30 @@ export function S8Mark({ className }: { className?: string }) {
   );
 }
 
-/** Object pictures. Renders and photos replace the drawn ones as they arrive. */
-function ProductArt({ art, name }: { art: Art; name: string }) {
-  if (art === 'kinetic') return <img src={kinetic} alt={`${name}, kinetic desk light, glowing Mars red`} loading="lazy" />;
+/** The object's render, with colour swatches on the big view that switch it. */
+function ProductArt({ p, swatches = false }: { p: Product; swatches?: boolean }) {
+  const [i, setI] = useState(0);
+  const look = p.looks[i];
   return (
-    <div className={`s8-draw s8-${art}`} role="img" aria-label={art === 'still' ? `${name}: the lamp's head, glowing` : `${name}: a block of tinted transparent material`}>
-      <i />
-    </div>
+    <>
+      <img src={look.src} alt={`${p.name} in ${look.name.toLowerCase()}`} loading="lazy" width={1200} height={1500} />
+      {swatches && p.looks.length > 1 && (
+        <div className="s8-swatches" role="group" aria-label={`${p.name} colours`}>
+          {p.looks.map((l, k) => (
+            <button
+              key={l.name}
+              type="button"
+              className={k === i ? 'on' : ''}
+              style={{ background: l.swatch }}
+              aria-label={l.name}
+              aria-pressed={k === i}
+              title={l.name}
+              onClick={() => setI(k)}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -102,7 +148,7 @@ function Cta({ p, small = false }: { p: Product; small?: boolean }) {
 
 /** Home page band, right under the hero: the two lights, small. */
 export function StoreBand() {
-  const lights = PRODUCTS.filter((p) => p.art !== 'aqua');
+  const lights = PRODUCTS.filter((p) => p.lab);
   return (
     <section className="s8-band" id="store" aria-label="STUDIO 888 objects">
       <div className="s8-band-card">
@@ -120,7 +166,7 @@ export function StoreBand() {
           {lights.map((p) => (
             <a key={p.id} className="s8-mini" {...linkTo(`/store#${p.id}`)}>
               <div className="s8-mini-art">
-                <ProductArt art={p.art} name={p.name} />
+                <ProductArt p={p} />
               </div>
               <div className="s8-mini-text">
                 <span className="s8-name">{p.name}</span>
@@ -138,7 +184,7 @@ export function StoreBand() {
 /** /store: every object, with its story and how to get one. */
 export function StoreList() {
   useEffect(() => {
-    // Arriving at /store#888light-still from the home band: go to that object once it's drawn.
+    // Arriving at /store#888light from the home band: go to that object once it's drawn.
     const id = location.hash.slice(1);
     if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 60);
   }, []);
@@ -152,7 +198,7 @@ export function StoreList() {
       {PRODUCTS.map((p, i) => (
         <article key={p.id} id={p.id} className={`s8-item ${i % 2 ? 'flip' : ''}`}>
           <div className="s8-item-art">
-            <ProductArt art={p.art} name={p.name} />
+            <ProductArt p={p} swatches />
           </div>
           <div className="s8-item-text">
             <span className="s8-kicker">
@@ -166,7 +212,7 @@ export function StoreList() {
               <Cta p={p} />
             </div>
             {p.lab && (
-              <a className="s8-lablink" {...linkTo('/led')}>
+              <a className="s8-lablink" {...linkTo('/led?device=888')}>
                 Compose its light in Atmos Lab ↗
               </a>
             )}

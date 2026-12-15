@@ -153,7 +153,9 @@ export default function LedLab() {
   useEffect(() => {
     if (location.search) history.replaceState(null, '', location.pathname + location.hash);
   }, []);
-  const [device, setDevice] = useState<Device>(invite ? '888' : initial.device);
+  // /led?device=888 (the store's "Compose its light" link) opens straight on the lamp.
+  const [wants888] = useState(() => new URLSearchParams(location.search).get('device') === '888');
+  const [device, setDevice] = useState<Device>(invite || wants888 ? '888' : initial.device);
   const lampMode = device === '888';
   const studio = useStore((st) => st.gradient);
   const src = useMemo(
