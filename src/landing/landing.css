@@ -451,20 +451,22 @@
 
 /* Home: a short band under the hero. */
 .s8-band { max-width: 1280px; margin: 16px auto 0; }
-.s8-band-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: clamp(20px, 3vw, 40px); align-items: center; background: var(--s8-carbon); color: var(--s8-chalk); border-radius: 32px; padding: clamp(22px, 3vw, 36px); }
+.s8-band-card { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2.4fr); gap: clamp(20px, 3vw, 40px); align-items: center; background: var(--s8-carbon); color: var(--s8-chalk); border-radius: 32px; padding: clamp(22px, 3vw, 36px); }
 .s8-band-head { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding-left: clamp(0px, 1vw, 12px); }
 .s8-band-head p { margin: 0; color: var(--s8-silver); font-size: 15.5px; line-height: 1.5; font-weight: 300; max-width: 22em; }
 .s8-link { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--s8-chalk); border: 1px solid rgba(244, 243, 240, 0.25); border-radius: 999px; padding: 10px 18px; transition: border-color 0.2s; }
 .s8-link:hover { border-color: var(--s8-chalk); }
-.s8-band-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.s8-mini { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 16px; padding: 10px; border-radius: 22px; background: rgba(244, 243, 240, 0.04); box-shadow: inset 0 0 0 1px rgba(244, 243, 240, 0.08); transition: background 0.2s, box-shadow 0.2s; color: inherit; }
+.s8-band-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.s8-mini { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 16px; padding: 10px; border-radius: 22px; background: rgba(244, 243, 240, 0.04); box-shadow: inset 0 0 0 1px rgba(244, 243, 240, 0.08); transition: background 0.2s, box-shadow 0.2s; color: inherit; }
 .s8-mini:hover { background: rgba(244, 243, 240, 0.07); box-shadow: inset 0 0 0 1px rgba(244, 243, 240, 0.18); }
 .s8-mini-art { aspect-ratio: 4 / 5; border-radius: 14px; }
 .s8-mini-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.s8-mini-text .s8-name { font-size: 13.5px; }
+.s8-mini-text .s8-name { font-size: 12.5px; letter-spacing: 0.2em; }
 .s8-mini-text em { font-style: italic; font-weight: 300; font-size: 14px; color: var(--s8-silver); }
-@media (max-width: 900px) {
+@media (max-width: 1180px) {
   .s8-band-card { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
   .s8-band-grid { grid-template-columns: 1fr; }
   .s8-mini { grid-template-columns: 92px 1fr; }
 }

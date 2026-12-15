@@ -146,9 +146,8 @@ function Cta({ p, small = false }: { p: Product; small?: boolean }) {
   );
 }
 
-/** Home page band, right under the hero: the two lights, small. */
+/** Home page band, right under the hero: every object, small. */
 export function StoreBand() {
-  const lights = PRODUCTS.filter((p) => p.lab);
   return (
     <section className="s8-band" id="store" aria-label="STUDIO 888 objects">
       <div className="s8-band-card">
@@ -157,13 +156,13 @@ export function StoreBand() {
             <S8Mark className="s8-mark" />
             <span>STUDIO 888</span>
           </div>
-          <p>Studies in light, form and motion. Objects you can light with your Atmos skies.</p>
+          <p>Studies in light, form and motion. The 888LIGHT lamps play your Atmos skies.</p>
           <a className="s8-link" {...linkTo('/store')}>
             Store →
           </a>
         </div>
         <div className="s8-band-grid">
-          {lights.map((p) => (
+          {PRODUCTS.map((p) => (
             <a key={p.id} className="s8-mini" {...linkTo(`/store#${p.id}`)}>
               <div className="s8-mini-art">
                 <ProductArt p={p} />
