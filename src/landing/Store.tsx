@@ -271,7 +271,7 @@ export function StoreList() {
               <Cta p={p} />
             </div>
             {p.lab && (
-              <a className="s8-lablink" {...linkTo('/led?device=888')}>
+              <a className="s8-lablink" {...linkTo(`/led?device=888&model=${p.id === '888light' ? 'kinetic' : 'still'}`)}>
                 Compose its light in Atmos Lab ↗
               </a>
             )}

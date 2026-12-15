@@ -1,6 +1,6 @@
 // LED Lab: preview a gradient as a wall-mounted LED light piece, size the build, and send it to real LEDs.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { drawLamp, LAMP_LAYOUT, LampCard, LampIcon, paintLampIcon, useLampLink } from './lamp888';
+import { drawLamp, figure8, FIGURE8_SECS, LAMP_LAYOUT, LampCard, LampIcon, paintLampIcon, useLampLink, type LampModel } from './lamp888';
 import { COLLECTIONS } from '../data/collections';
 import { cloneGradient } from '../lib/gradient';
 import { download } from '../lib/exportCode';
@@ -36,6 +36,8 @@ interface Look {
   playing: boolean;
   spill?: boolean; // light spilling onto the wall around the piece
   lamp?: { brightness: number; gamma: number }; // the 888LIGHT's own output, kept apart from the frame's
+  lampModel?: LampModel; // which 888LIGHT the stage shows: the STILL (head) or the kinetic one in its rings
+  lampMotion?: boolean; // the kinetic lamp's figure-8 (on unless turned off)
 }
 
 /** The starting piece, for the Lab and the home page: a dense oval, no bezel, bare LEDs beside the diffused glow. */
@@ -153,10 +155,21 @@ export default function LedLab() {
   useEffect(() => {
     if (location.search) history.replaceState(null, '', location.pathname + location.hash);
   }, []);
-  // /led?device=888 (the store's "Compose its light" link) opens straight on the lamp.
-  const [wants888] = useState(() => new URLSearchParams(location.search).get('device') === '888');
-  const [device, setDevice] = useState<Device>(invite || wants888 ? '888' : initial.device);
+  // /led?device=888&model=kinetic (the store's "Compose its light" links) opens straight on that lamp.
+  const [wants] = useState(() => {
+    const q = new URLSearchParams(location.search);
+    const m = q.get('model');
+    return { lamp: q.get('device') === '888', model: m === 'kinetic' || m === 'still' ? (m as LampModel) : undefined };
+  });
+  const [device, setDevice] = useState<Device>(invite || wants.lamp ? '888' : initial.device);
+  useEffect(() => {
+    // An invite comes from a real lamp, which is a STILL head; the store's links name their model.
+    const model = invite ? 'still' : wants.model;
+    if (model) setLook((l) => ({ ...l, lampModel: model }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const lampMode = device === '888';
+  const kinetic = lampMode && look.lampModel === 'kinetic';
   const studio = useStore((st) => st.gradient);
   const src = useMemo(
     () => (source === 'linked' && linked ? linked : source === 'studio' ? studio : COLLECTIONS.flatMap((c) => c.gradients).find((g) => g.name === source) ?? studio),
@@ -191,11 +204,11 @@ export default function LedLab() {
   const lamp = useLampLink(engine.lampScene, src.name, invite);
   // Live: every change to the sky or its output follows to the lamp, a beat after you stop moving.
   useEffect(() => {
-    if (!lampMode || !lamp.linked()) return;
+    if (!lampMode || kinetic || !lamp.linked()) return;
     const t = setTimeout(lamp.push, 450);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [g, out.brightness, out.gamma, look.playing, lampMode]);
+  }, [g, out.brightness, out.gamma, look.playing, lampMode, kinetic]);
   const [paper, setPaper] = useState<Paper>(() => (/^en-US|^en-CA|^es-MX/.test(navigator.language) ? 'letter' : 'a4'));
   const build = (): BuildInfo => ({
     name: src.name,
@@ -244,12 +257,12 @@ export default function LedLab() {
 
       <div className="led-grid">
         <section className={`led-stage room-${look.room}`}>
-          <canvas ref={engine.canvas} className="led-canvas" aria-label={lampMode ? `${g.name} on the 888LIGHT` : `${g.name} on ${stats.count} LEDs`} />
+          <canvas ref={engine.canvas} className="led-canvas" aria-label={lampMode ? `${g.name} on the ${kinetic ? '888LIGHT' : '888LIGHT STILL'}` : `${g.name} on ${stats.count} LEDs`} />
           <div className="led-stage-top">
             <span>
               {g.name} · {g.place}
             </span>
-            <span className="led-stage-meta">{lampMode ? `Ø4 in lens · ${LAMP_888.count} LEDs` : `${mmToIn(s.frameW).toFixed(1)} × ${mmToIn(s.frameH).toFixed(1)} in · ${stats.count} LEDs`}</span>
+            <span className="led-stage-meta">{lampMode ? `${kinetic ? 'Kinetic · preview' : 'STILL'} · Ø4 in lens · ${LAMP_888.count} LEDs` : `${mmToIn(s.frameW).toFixed(1)} × ${mmToIn(s.frameH).toFixed(1)} in · ${stats.count} LEDs`}</span>
             <button className={`lamp-btn ${lampMode ? 'on' : ''}`} onClick={() => setDevice(lampMode ? 'frame' : '888')} aria-pressed={lampMode} title={lampMode ? 'Back to designing a frame' : 'Sync the Lab to the 888LIGHT lamp'}>
               <LampIcon lens={engine.lamp} />
               <span className="lamp-btn-t">
@@ -264,6 +277,11 @@ export default function LedLab() {
             <button className={`led-chip ${look.spill !== false ? 'on' : ''}`} onClick={() => setLook({ ...look, spill: look.spill === false })} aria-pressed={look.spill !== false} title="Light spilling onto the wall around the piece">
               Wall glow {look.spill !== false ? 'on' : 'off'}
             </button>
+            {kinetic && (
+              <button className={`led-chip ${look.lampMotion !== false ? 'on' : ''}`} onClick={() => setLook({ ...look, lampMotion: look.lampMotion === false })} aria-pressed={look.lampMotion !== false} title="The kinetic 888LIGHT's slow figure-8">
+                Figure-8 {look.lampMotion !== false ? 'on' : 'off'}
+              </button>
+            )}
             {g.motion.mode !== 'none' && (
               <button className="led-chip" onClick={() => setLook({ ...look, playing: !look.playing })}>
                 {look.playing ? 'Pause' : 'Play'}
@@ -273,7 +291,18 @@ export default function LedLab() {
         </section>
 
         <aside className="led-panel">
-          {lampMode && <LampCard link={lamp} onExit={() => setDevice('frame')} />}
+          {lampMode && (
+            <LampCard
+              link={lamp}
+              model={look.lampModel ?? 'still'}
+              onModel={(lampModel) => {
+                // The kinetic lamp is preview only for now: leave live mode on the way.
+                if (lampModel === 'kinetic' && lamp.status.state !== 'off') lamp.stop();
+                setLook({ ...look, lampModel });
+              }}
+              onExit={() => setDevice('frame')}
+            />
+          )}
 
           <Group title="Sky">
             <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Gradient">
@@ -527,6 +556,7 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
   state.current = { g, layout, s, look, send, lampMode };
   const [exporting, setExporting] = useState(false);
   const lamp = useRef<SVGSVGElement | null>(null);
+  const pose = useRef(0.08); // the kinetic lamp's place in its figure-8; starts just off square so you see it's 3D
   const tools = useRef<{ r: GradientRenderer; read: CanvasRenderingContext2D; grid: HTMLCanvasElement } | null>(null);
   const phase = useRef(0);
 
@@ -557,6 +587,7 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
       return;
     }
     let raf = 0, last = 0, lampAt = 0;
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
       const { g, look } = state.current;
@@ -573,7 +604,8 @@ function useLedEngine(g: Gradient, layout: LedLayout, s: LedSettings, look: Look
           const k = Math.pow(cap, 1 / look.gamma);
           for (let i = 0; i < frame.screen.length; i++) frame.screen[i] = Math.round(frame.screen[i] * k);
         }
-        drawLamp(canvas.current, look, frame.screen);
+        if (look.lampModel === 'kinetic' && look.lampMotion !== false && !reduceMotion) pose.current = (pose.current + dt / FIGURE8_SECS) % 1;
+        drawLamp(canvas.current, look, frame.screen, look.lampModel === 'kinetic' ? figure8(pose.current) : undefined);
         if (lamp.current) paintLampIcon(lamp.current, frame.screen);
         return;
       }

@@ -131,3 +131,7 @@
 .lamp-tryip { display: block; margin-top: 6px; color: #f4f3f0; text-decoration: underline; text-underline-offset: 3px; }
 .lamp-remove { align-self: flex-start; color: #ff8a8f; }
 @media (max-width: 900px) { .lamp-card select { font-size: 16px; } }
+.lamp-models { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: rgba(244, 243, 240, 0.06); border-radius: 10px; }
+.lamp-models button { border: 0; border-radius: 7px; background: transparent; color: #a7abb0; font-family: var(--mono, ui-monospace, monospace); font-size: 11px; letter-spacing: 0.16em; padding: 9px 0; cursor: pointer; }
+.lamp-models button:hover { color: #f4f3f0; }
+.lamp-models button.on { background: #f4f3f0; color: #141416; }
