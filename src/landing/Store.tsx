@@ -8,6 +8,10 @@ import kinRed from './store/888light_red.webp';
 import kinMagenta from './store/888light_magenta.webp';
 import kinAmber from './store/888light_amber.webp';
 import kinIce from './store/888light_ice.webp';
+import stillSkyFront from './store/888light-head_front_skyspace.webp';
+import stillRedFront from './store/888light-head_front_red.webp';
+import kinRedFront from './store/888light_front_red.webp';
+import kinSkyFront from './store/888light_front_skyspace.webp';
 import aquaAqua from './store/tide_aqua.webp';
 import aquaRuby from './store/tide_ruby.webp';
 import aquaOlive from './store/tide_olive.webp';
@@ -17,7 +21,8 @@ import aquaClear from './store/tide_clear.webp';
 interface Look {
   name: string;
   swatch: string; // CSS background for the swatch dot
-  src: string;
+  src: string; // three-quarter view
+  front?: string; // straight-on view, where there's a render of it
 }
 
 interface Product {
@@ -41,8 +46,8 @@ export const PRODUCTS: Product[] = [
     price: '$280',
     lab: true,
     looks: [
-      { name: 'Skyspace', swatch: 'linear-gradient(135deg, #2a12ff, #c21fd0)', src: stillSky },
-      { name: 'Mars red', swatch: '#e0160e', src: stillRed },
+      { name: 'Skyspace', swatch: 'linear-gradient(135deg, #2a12ff, #c21fd0)', src: stillSky, front: stillSkyFront },
+      { name: 'Mars red', swatch: '#e0160e', src: stillRed, front: stillRedFront },
       { name: 'Violet', swatch: '#8e2bd9', src: stillViolet },
     ],
   },
@@ -55,10 +60,11 @@ export const PRODUCTS: Product[] = [
     price: '$680',
     lab: true,
     looks: [
-      { name: 'Mars red', swatch: '#e0160e', src: kinRed },
+      { name: 'Mars red', swatch: '#e0160e', src: kinRed, front: kinRedFront },
       { name: 'Magenta', swatch: '#d02a9a', src: kinMagenta },
       { name: 'Amber', swatch: '#f2a23a', src: kinAmber },
       { name: 'Ice', swatch: '#a9d4ff', src: kinIce },
+      { name: 'Skyspace', swatch: 'linear-gradient(135deg, #2a12ff, #c21fd0)', src: kinSkyFront }, // front render only
     ],
   },
   {
@@ -95,13 +101,27 @@ export function S8Mark({ className }: { className?: string }) {
   );
 }
 
-/** The object's render, with colour swatches on the big view that switch it. */
+/** The object's render. On the big view: colour swatches, and an Angle / Front switch where there's a front render. */
 function ProductArt({ p, swatches = false }: { p: Product; swatches?: boolean }) {
   const [i, setI] = useState(0);
+  const [front, setFront] = useState(false);
   const look = p.looks[i];
+  // Small cards: the straight-on view reads best at thumbnail size.
+  const src = swatches ? (front && look.front) || look.src : (look.front ?? look.src);
+  const view = src === look.front ? 'front' : 'three-quarter';
   return (
     <>
-      <img src={look.src} alt={`${p.name} in ${look.name.toLowerCase()}`} loading="lazy" width={1200} height={1500} />
+      <img src={src} alt={`${p.name} in ${look.name.toLowerCase()}, ${view} view`} loading="lazy" width={1200} height={1500} />
+      {swatches && look.front && (
+        <div className="s8-views" role="group" aria-label="View">
+          <button type="button" className={!front ? 'on' : ''} aria-pressed={!front} onClick={() => setFront(false)}>
+            Angle
+          </button>
+          <button type="button" className={front ? 'on' : ''} aria-pressed={front} onClick={() => setFront(true)}>
+            Front
+          </button>
+        </div>
+      )}
       {swatches && p.looks.length > 1 && (
         <div className="s8-swatches" role="group" aria-label={`${p.name} colours`}>
           {p.looks.map((l, k) => (

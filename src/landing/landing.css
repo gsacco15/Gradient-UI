@@ -509,3 +509,7 @@
 .s8-err { margin: 0; font-size: 13.5px; color: var(--s8-mars); }
 .s8-done { margin: 0; font-size: 15px; font-weight: 300; color: var(--l-ink); display: flex; align-items: center; gap: 10px; }
 .s8-done::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--s8-mars); flex: 0 0 auto; }
+.s8-views { position: absolute; right: 16px; top: 16px; display: flex; padding: 4px; border-radius: 999px; background: rgba(20, 20, 22, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.s8-views button { border: 0; background: transparent; color: rgba(244, 243, 240, 0.7); font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; padding: 7px 12px; border-radius: 999px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.s8-views button:hover { color: #f4f3f0; }
+.s8-views button.on { background: rgba(244, 243, 240, 0.16); color: #f4f3f0; }
