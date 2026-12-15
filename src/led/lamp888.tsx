@@ -136,9 +136,10 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     bottom = H - (W < 640 * dpr ? 170 : 76) * dpr;
   let R: number, cx: number, cy: number;
   // Kinetic: the render, scaled so the lamp fills the space; its lens sets where the light goes.
-  const kb = (bottom - top) / (BODY.bottom - BODY.top + 30);
+  // Close up: the lamp fills the stage top to bottom (its base may sit behind the control bar), as wide as the stage allows.
+  const kb = Math.min((H - top - 14 * dpr) / (BODY.bottom - BODY.top), (W * 0.86) / (BODY.lr * 2 * 1.36));
   const bx = W / 2 - (BODY.w * kb) / 2,
-    by = top + 15 * kb - BODY.top * kb;
+    by = top - BODY.top * kb;
   if (kinetic) {
     R = BODY.lr * kb;
     cx = bx + BODY.lx * kb;
@@ -171,20 +172,16 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ext(BODY.w - 1, 0, 1, 1, x1 - 1, 0, W - x1 + 1, by + 1);
     ext(0, BODY.h - 1, 1, 1, 0, y1 - 1, bx + 1, H - y1 + 1);
     ext(BODY.w - 1, BODY.h - 1, 1, 1, x1 - 1, y1 - 1, W - x1 + 1, H - y1 + 1);
-    // The lens's light on the metal: the rings, stem and base take its colour, strongest near the head.
+    // The lens's light on the metal, kept to where it would really land: a thin rim on the rings…
     ctx.save();
-    ctx.globalCompositeOperation = 'color';
-    const tint = ctx.createRadialGradient(cx, cy, R, cx, cy, R * 3.2);
-    tint.addColorStop(0, lit(0.55));
-    tint.addColorStop(1, lit(0));
-    ctx.fillStyle = tint;
-    ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'screen';
-    const near = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.6);
-    near.addColorStop(0, lit(0.16));
+    const near = ctx.createRadialGradient(cx, cy, R * 0.98, cx, cy, R * 1.4);
+    near.addColorStop(0, lit(0.32));
     near.addColorStop(1, lit(0));
     ctx.fillStyle = near;
-    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 1.4, 0, Math.PI * 2);
+    ctx.fill();
     // …and a soft pool on the base.
     const baseY = by + 830 * kb;
     ctx.save();
@@ -199,8 +196,8 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.restore();
   }
 
-  // Light thrown onto the wall around the head.
-  if (look.spill !== false) {
+  // Light thrown onto the wall around the head. (Not on the kinetic render: over the photo it reads as haze on the metal.)
+  if (look.spill !== false && !kinetic) {
     const glow = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 3.4);
     glow.addColorStop(0, lit(kinetic ? 0.2 : dark ? 0.38 : 0.22));
     glow.addColorStop(1, lit(0));
