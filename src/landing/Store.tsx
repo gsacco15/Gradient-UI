@@ -1,5 +1,5 @@
 // STUDIO 888 objects on Atmos: a short band on the home page and the /store page.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { linkTo } from '../router';
 import stillSky from './store/888light-head_skyspace.webp';
 import stillRed from './store/888light-head_red.webp';
@@ -8,6 +8,9 @@ import kinRed from './store/888light_red.webp';
 import kinMagenta from './store/888light_magenta.webp';
 import kinAmber from './store/888light_amber.webp';
 import kinIce from './store/888light_ice.webp';
+import loopMp4 from './store/888light_loop.mp4';
+import loopWebm from './store/888light_loop.webm';
+import loopPoster from './store/888light_loop_poster.webp';
 import stillSkyFront from './store/888light-head_front_skyspace.webp';
 import stillRedFront from './store/888light-head_front_red.webp';
 import kinRedFront from './store/888light_front_red.webp';
@@ -32,6 +35,7 @@ interface Look {
   src: string; // three-quarter view
   front?: string; // straight-on view, where there's a render of it
   side?: string; // side view
+  loop?: { webm: string; mp4: string; poster: string }; // the three-quarter view in motion
 }
 
 interface Product {
@@ -72,7 +76,7 @@ export const PRODUCTS: Product[] = [
     thumbFront: true,
     lab: true,
     looks: [
-      { name: 'Mars red', swatch: '#e0160e', src: kinRed, front: kinRedFront },
+      { name: 'Mars red', swatch: '#e0160e', src: kinRed, front: kinRedFront, loop: { webm: loopWebm, mp4: loopMp4, poster: loopPoster } },
       { name: 'Magenta', swatch: '#d02a9a', src: kinMagenta },
       { name: 'Amber', swatch: '#f2a23a', src: kinAmber },
       { name: 'Ice', swatch: '#a9d4ff', src: kinIce },
@@ -113,6 +117,32 @@ export function S8Mark({ className }: { className?: string }) {
   );
 }
 
+/** A render in motion. The poster shows at once; the video loads and plays only while on screen, and never for reduced motion. */
+function Loop({ loop, label }: { loop: NonNullable<Look['loop']>; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          v.preload = 'auto';
+          v.play().catch(() => {});
+        } else v.pause();
+      },
+      { threshold: 0.25 },
+    );
+    io.observe(v);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <video ref={ref} className="s8-loop" muted loop playsInline preload="none" poster={loop.poster} width={640} height={800} aria-label={label}>
+      <source src={loop.webm} type="video/webm" />
+      <source src={loop.mp4} type="video/mp4" />
+    </video>
+  );
+}
+
 /** The object's render. On the big view: colour swatches, and an Angle / Front switch where there's a front render. */
 function ProductArt({ p, swatches = false }: { p: Product; swatches?: boolean }) {
   const [i, setI] = useState(0);
@@ -129,7 +159,11 @@ function ProductArt({ p, swatches = false }: { p: Product; swatches?: boolean })
   const shown = swatches ? (views.find(([v]) => v === view) ?? views[0]) : views.find(([v]) => v === (p.thumbFront ? 'front' : 'angle')) ?? views[0];
   return (
     <>
-      <img src={shown[2]} alt={`${p.name} in ${look.name.toLowerCase()}, ${shown[0] === 'angle' ? 'three-quarter' : shown[0]} view`} loading="lazy" width={1200} height={1500} />
+      {swatches && shown[0] === 'angle' && look.loop ? (
+        <Loop loop={look.loop} label={`${p.name} in ${look.name.toLowerCase()}, tracing its slow figure-8`} />
+      ) : (
+        <img src={shown[2]} alt={`${p.name} in ${look.name.toLowerCase()}, ${shown[0] === 'angle' ? 'three-quarter' : shown[0]} view`} loading="lazy" width={1200} height={1500} />
+      )}
       {swatches && views.length > 1 && (
         <div className="s8-views" role="group" aria-label="View">
           {views.map(([v, label]) => (
