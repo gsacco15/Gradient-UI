@@ -132,14 +132,16 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   const kinetic = look.lampModel === 'kinetic';
   const img = kinetic ? bodyImage() : null;
   if (kinetic && !img) return; // the render is still loading
-  const top = 64 * dpr,
-    bottom = H - (W < 640 * dpr ? 170 : 76) * dpr;
-  // Both models put the lens in the same place: centred between the top label and the control bar, the STILL's size.
-  // The kinetic one only shrinks if its rings (1.36× the lens) would run off the stage.
+  const top = 64 * dpr; // below the stage's top label
+  // Both models put the lens in the same place and size, sized so the whole kinetic lamp fits on the stage:
+  // its rings reach 1.36 lens radii above the lens centre and its base 2.75 below.
+  const UP = 1.36,
+    DOWN = (BODY.bottom - BODY.ly) / BODY.lr;
+  const y0 = top - 6 * dpr,
+    y1 = H - (W < 640 * dpr ? 150 : 6) * dpr; // on a phone the controls take several rows: stop above them
+  const R = Math.max(8, Math.min(W * 0.32, (y1 - y0) / (UP + DOWN), (W * 0.46) / UP));
   const cx = W / 2,
-    cy = top + (bottom - top) / 2;
-  // One size for both, so switching never jumps: small enough for the kinetic rings (1.36× the lens) to fit on the stage.
-  const R = Math.max(8, Math.min(W * 0.32, (bottom - top) / 2 / 1.4, (W * 0.46) / 1.36));
+    cy = y0 + UP * R + (y1 - y0 - (UP + DOWN) * R) / 2;
   // Kinetic: the render, scaled and placed so its lens lands exactly there.
   const kb = R / BODY.lr;
   const bx = cx - BODY.lx * kb,
