@@ -128,7 +128,7 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     c.height = H;
   }
   const ctx = c.getContext('2d')!;
-  const dark = look.room === 'dark' || look.lampModel === 'kinetic'; // the kinetic render is a dark studio shot
+  const dark = look.room === 'dark';
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -181,11 +181,19 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ext(BODY.w - 1, 0, 1, 1, x1 - 1, 0, W - x1 + 1, by + 1);
     ext(0, BODY.h - 1, 1, 1, 0, y1 - 1, bx + 1, H - y1 + 1);
     ext(BODY.w - 1, BODY.h - 1, 1, 1, x1 - 1, y1 - 1, W - x1 + 1, H - y1 + 1);
+    // Daylight: the dark studio lifts to a pale room; the metal keeps its shading.
+    if (!dark) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = 'rgba(214,211,205,0.5)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
     // The lens's light on the metal, kept to where it would really land: a thin rim on the rings…
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     const near = ctx.createRadialGradient(cx, cy, R * 0.98, cx, cy, R * 1.4);
-    near.addColorStop(0, lit(0.32));
+    near.addColorStop(0, lit(0.18));
     near.addColorStop(1, lit(0));
     ctx.fillStyle = near;
     ctx.beginPath();
@@ -205,10 +213,15 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
     ctx.restore();
   }
 
-  // Light thrown onto the wall around the head. (Not on the kinetic render: over the photo it reads as haze on the metal.)
-  if (look.spill !== false && !kinetic) {
-    const glow = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * 3.4);
-    glow.addColorStop(0, lit(kinetic ? 0.2 : dark ? 0.38 : 0.22));
+  // Light thrown onto the wall around the head. On the kinetic lamp it starts outside the rings, so the metal stays clear.
+  if (look.spill !== false) {
+    // (A radial gradient paints its first colour inside its inner circle too, so the kinetic one fades up from nothing at the rings.)
+    const glow = ctx.createRadialGradient(cx, cy, kinetic ? 0 : R * 0.8, cx, cy, R * 3.4);
+    if (kinetic) {
+      glow.addColorStop(0, lit(0));
+      glow.addColorStop(1.3 / 3.4, lit(0));
+      glow.addColorStop(1.7 / 3.4, lit(dark ? 0.24 : 0.16));
+    } else glow.addColorStop(0, lit(dark ? 0.38 : 0.22));
     glow.addColorStop(1, lit(0));
     ctx.save();
     if (kinetic) ctx.globalCompositeOperation = 'screen'; // over the render: light adds, never covers the metal

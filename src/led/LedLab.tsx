@@ -266,7 +266,7 @@ export default function LedLab() {
       </nav>
 
       <div className="led-grid">
-        <section className={`led-stage room-${kinetic ? 'dark' : look.room}`}>
+        <section className={`led-stage room-${look.room}`}>
           <canvas ref={engine.canvas} className="led-canvas" aria-label={lampMode ? `${g.name} on the ${kinetic ? '888LIGHT' : '888LIGHT STILL'}` : `${g.name} on ${stats.count} LEDs`} />
           <div className="led-stage-top">
             <span>
@@ -283,12 +283,10 @@ export default function LedLab() {
           </div>
           <div className="led-stage-bar">
             <Seg value={look.view} onChange={(view) => setLook({ ...look, view })} options={[['diffused', 'Diffused'], ['leds', 'Bare LEDs'], ['split', 'Split']]} />
-            {!kinetic && <Seg value={look.room} onChange={(room) => setLook({ ...look, room })} options={[['dark', 'Dark room'], ['light', 'Daylight']]} />}
-{!kinetic && (
-                          <button className={`led-chip ${look.spill !== false ? 'on' : ''}`} onClick={() => setLook({ ...look, spill: look.spill === false })} aria-pressed={look.spill !== false} title="Light spilling onto the wall around the piece">
+            <Seg value={look.room} onChange={(room) => setLook({ ...look, room })} options={[['dark', 'Dark room'], ['light', 'Daylight']]} />
+            <button className={`led-chip ${look.spill !== false ? 'on' : ''}`} onClick={() => setLook({ ...look, spill: look.spill === false })} aria-pressed={look.spill !== false} title="Light spilling onto the wall around the piece">
               Wall glow {look.spill !== false ? 'on' : 'off'}
             </button>
-            )}
             {g.motion.mode !== 'none' && (
               <button className="led-chip" onClick={() => setLook({ ...look, playing: !look.playing })}>
                 {look.playing ? 'Pause' : 'Play'}
