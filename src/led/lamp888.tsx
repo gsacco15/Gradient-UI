@@ -89,6 +89,18 @@ export interface LampLook {
   lampModel?: LampModel;
 }
 
+/**
+ * How far one row of the stage's controls reaches up from the bottom of the canvas, in CSS px. One row, whatever the
+ * lamp model: the kinetic lamp has a single row, and sizing both models the same keeps switching between them still.
+ */
+const controlsHeight = (c: HTMLCanvasElement, fallback: number) => {
+  const bar = c.parentElement?.querySelector('.led-stage-bar');
+  const row = bar?.lastElementChild;
+  if (!bar || !row) return fallback;
+  const h = c.getBoundingClientRect().bottom - row.getBoundingClientRect().top;
+  return h > 0 && h < c.clientHeight / 2 ? h : fallback;
+};
+
 /** The kinetic 888LIGHT's body: the studio render, front view, in greyscale, with its lens left for the sky. `top`/`bottom`: the lamp's extent in it. */
 const BODY = { w: 720, h: 900, lx: 359.7, ly: 390.9, lr: 143.8, top: 195, bottom: 786 };
 let body: HTMLImageElement | null = null;
@@ -138,7 +150,7 @@ export function drawLamp(c: HTMLCanvasElement | null, look: LampLook, rgb: Uint8
   const UP = 1.36,
     DOWN = (BODY.bottom - BODY.ly) / BODY.lr;
   const y0 = top - 6 * dpr,
-    y1 = H - (W < 640 * dpr ? 150 : 6) * dpr; // on a phone the controls take several rows: stop above them
+    y1 = H - (W < 640 * dpr ? controlsHeight(c, 150) + 10 : 6) * dpr; // on a phone the controls span the stage: stop just above them
   const R = Math.max(8, Math.min(W * 0.32, (y1 - y0) / (UP + DOWN), (W * 0.46) / UP));
   const cx = W / 2,
     cy = y0 + UP * R + (y1 - y0 - (UP + DOWN) * R) / 2;
