@@ -4,18 +4,14 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "trailingSlash": false,
   "rewrites": [
-    {
-      "source": "/led",
-      "destination": "/led.html"
-    },
-    {
-      "source": "/g/:slug",
-      "destination": "/api/share?slug=:slug"
-    },
-    {
-      "source": "/((?!api/).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/led", "destination": "/led.html" },
+    { "source": "/store", "destination": "/store.html" },
+    { "source": "/community", "destination": "/community.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/studio", "destination": "/index.html" },
+    { "source": "/studio/:path*", "destination": "/index.html" },
+    { "source": "/g/:slug", "destination": "/api/share?slug=:slug" }
   ]
 }

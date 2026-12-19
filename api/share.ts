@@ -30,8 +30,9 @@ async function lookup(slug: string): Promise<Row | null> {
 }
 
 /** Head tags for a page: title, description and a large link-card image. */
-export function pageTags(t: { title: string; description: string; url: string; image: string | null; alt?: string }): string {
+export function pageTags(t: { title: string; description: string; url: string; image: string | null; alt?: string; noindex?: boolean }): string {
   return [
+    t.noindex ? `<meta name="robots" content="noindex" />` : `<link rel="canonical" href="${esc(t.url)}" />`,
     `<title>${esc(t.title)}</title>`,
     `<meta name="description" content="${esc(t.description)}" />`,
     `<meta property="og:type" content="website" />`,
@@ -50,6 +51,36 @@ export function pageTags(t: { title: string; description: string; url: string; i
     .filter(Boolean)
     .join('\n    ');
 }
+
+const HOME_DESC = 'Describe a mood, shape it by hand, and drop it into your interface, a poster, a moving film or an LED light piece for your wall.';
+
+/** Each page's own title, description and link card, baked into its HTML at build time (see vite.config.ts). */
+export const PAGE_TAGS: Record<'store' | 'community' | 'privacy' | '404', (origin: string) => string> = {
+  store: (o) =>
+    pageTags({
+      title: 'Store · STUDIO 888 × Atmos',
+      description: 'Studies in light, form and motion. 888LIGHT STILL, the kinetic 888LIGHT and AQUA, made by hand by STUDIO 888. The lamps play your Atmos skies.',
+      url: `${o}/store`,
+      image: `${o}/og-store.jpg?v=1`,
+      alt: 'STUDIO 888: the 888LIGHT STILL glowing violet, the kinetic 888LIGHT glowing red, and the AQUA sculpture, beside the words Studies in light, form and motion.',
+    }),
+  community: (o) =>
+    pageTags({
+      title: 'Community · Atmos',
+      description: 'Skies made and shared by people using Atmos. Open any of them in the studio and make it yours.',
+      url: `${o}/community`,
+      image: `${o}/og.jpg?v=2`,
+      alt: 'Atmos: a glowing Turrell-style window of peach and violet light.',
+    }),
+  privacy: (o) =>
+    pageTags({
+      title: 'Privacy · Atmos',
+      description: 'What Atmos keeps, what it doesn’t, and how to delete your account.',
+      url: `${o}/privacy`,
+      image: `${o}/og.jpg?v=2`,
+    }),
+  '404': (o) => pageTags({ title: 'Not found · Atmos', description: HOME_DESC, url: `${o}/`, image: `${o}/og.jpg?v=2`, noindex: true }),
+};
 
 /** The Lab's own link card. */
 export const labTags = (origin: string) =>
