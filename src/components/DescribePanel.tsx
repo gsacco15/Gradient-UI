@@ -49,10 +49,10 @@ export function DescribePanel() {
   if (accountsEnabled && !session)
     return (
       <div className="pad stack describe-locked">
-        <div className="exp-tag"><span className="exp-dot" />AI · BY CLAUDE</div>
+        <div className="exp-tag"><span className="exp-dot" />AI · DESCRIBE</div>
         <h3>Describe any sky.</h3>
-        <p className="hint">Type a place, a moment or a mood, like “Tokyo rain at 2am”, and Claude paints it: colours, place, time, even motion.</p>
-        <button className="btn wide" onClick={() => useAuth.getState().open('signup', undefined, 'Create a free account to describe skies with Claude.')}>
+        <p className="hint">Type a place, a moment or a mood, like “Tokyo rain at 2am”, and Atmos paints it: colours, place, time, even motion.</p>
+        <button className="btn wide" onClick={() => useAuth.getState().open('signup', undefined, 'Create a free account to describe skies in words.')}>
           CREATE A FREE ACCOUNT TO USE IT
         </button>
         <button className="link" onClick={() => useAuth.getState().open('signin')}>
@@ -64,7 +64,7 @@ export function DescribePanel() {
   return (
     <div className="pad stack">
       <div className="exp-tag"><span className="exp-dot" />EXPERIMENTAL · AI</div>
-      <p className="hint">Describe a place, a moment or a mood. Claude picks the colours, the place and the time.</p>
+      <p className="hint">Describe a place, a moment or a mood. Atmos picks the colours, the place and the time.</p>
       <form
         className="describe"
         onSubmit={(e) => {
@@ -116,7 +116,7 @@ export function DescribePanel() {
         <div className="describe-result">
           <div className="collection-head">
             <span>{latest.gradient.name}</span>
-            <span className="muted">{latest.source === 'ai' ? 'BY CLAUDE' : 'BUILT-IN'}</span>
+            <span className="muted">{latest.source === 'ai' ? 'AI' : 'BUILT-IN'}</span>
           </div>
           {latest.note && <p className="collection-blurb">{latest.note}</p>}
           <p className="describe-controls" title="The controls this gradient uses. Change any of them in Edit.">{describeControls(latest.gradient).join(' · ')}</p>

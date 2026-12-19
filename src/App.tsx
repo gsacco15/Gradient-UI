@@ -180,13 +180,13 @@ function TopBar({ compare, setCompare, onDescribe }: { compare: boolean; setComp
         <button
           className="ai-btn"
           onClick={() =>
-            withAccount('Create a free account to describe skies with Claude.', () => {
+            withAccount('Create a free account to describe skies in words.', () => {
               s().setLeftTab('describe');
               onDescribe();
               setTimeout(() => document.querySelector<HTMLTextAreaElement>('.describe textarea')?.focus(), 60);
             })
           }
-          title="Describe a sky in words and Claude paints it"
+          title="Describe a sky in words and Atmos paints it"
         >
           <span className="ai-star">✦</span>
           DESCRIBE WITH AI
